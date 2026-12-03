@@ -1,45 +1,64 @@
 "use client";
 
-import {create} from "zustand";
-import {persist} from "zustand/middleware";
+import { create } from "zustand";
+import { persist } from "zustand/middleware";
 
-const MAX_HISTORY_ITEMS = 10;
+const MAX_HISTORY_ITEMS = 20;
 
 export const useSearchHistoryStore = create(
   persist(
     (set, get) => ({
       searchHistory: [],
 
-      // Add search term to history
+      hydrateFromServer: (items) =>
+        set({ searchHistory: Array.isArray(items) ? items : [] }),
+
       addToHistory: (searchTerm) => {
         if (!searchTerm || !searchTerm.trim()) return;
 
         const trimmedTerm = searchTerm.trim();
         const currentHistory = get().searchHistory;
 
-        // Remove duplicate if exists and add to front
         const newHistory = [
           trimmedTerm,
           ...currentHistory.filter((item) => item !== trimmedTerm),
         ].slice(0, MAX_HISTORY_ITEMS);
 
-        set({searchHistory: newHistory});
+        set({ searchHistory: newHistory });
+
+        if (typeof window !== "undefined") {
+          fetch("/api/user/search-history", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ keyword: trimmedTerm }),
+          }).catch(() => {});
+        }
       },
 
-      // Remove specific item from history
       removeFromHistory: (searchTerm) => {
         const currentHistory = get().searchHistory;
         const newHistory = currentHistory.filter((item) => item !== searchTerm);
-        set({searchHistory: newHistory});
+        set({ searchHistory: newHistory });
+
+        if (typeof window !== "undefined") {
+          const params = new URLSearchParams({ keyword: String(searchTerm) });
+          fetch(`/api/user/search-history?${params.toString()}`, {
+            method: "DELETE",
+          }).catch(() => {});
+        }
       },
 
-      // Clear all history
       clearHistory: () => {
-        set({searchHistory: []});
+        set({ searchHistory: [] });
+        if (typeof window !== "undefined") {
+          fetch("/api/user/search-history?all=1", { method: "DELETE" }).catch(
+            () => {},
+          );
+        }
       },
     }),
     {
       name: "nexttv-search-history",
-    }
-  )
+    },
+  ),
 );

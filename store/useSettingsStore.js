@@ -1,8 +1,17 @@
 "use client";
 
-import {create} from "zustand";
-import {persist} from "zustand/middleware";
-import {DEFAULT_VIDEO_SOURCES, DEFAULT_DANMAKU_SOURCES} from "../lib/constants";
+import { create } from "zustand";
+import { persist } from "zustand/middleware";
+import { DEFAULT_VIDEO_SOURCES, DEFAULT_DANMAKU_SOURCES } from "../lib/constants";
+
+function syncUserPreferences(patch) {
+  if (typeof window === "undefined") return;
+  fetch("/api/user/preferences", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(patch),
+  }).catch(() => {});
+}
 
 export const useSettingsStore = create(
   persist(
@@ -10,21 +19,64 @@ export const useSettingsStore = create(
       videoSources: DEFAULT_VIDEO_SOURCES,
       danmakuSources: DEFAULT_DANMAKU_SOURCES,
 
-      // 播放器配置
       blockAdEnabled: false,
-      skipConfig: {enable: false, intro_time: 0, outro_time: 0},
+      skipConfig: { enable: false, intro_time: 0, outro_time: 0 },
 
-      // 豆瓣配置
       doubanProxy: "https://movie.douban.cmliussss.com",
       doubanImageProxy: "img.doubanio.cmliussss.com",
 
-      // 设置去广告开关
-      setBlockAdEnabled: (enabled) => set({blockAdEnabled: enabled}),
+      applySiteConfig: (siteConfig, preferences) =>
+        set((state) => {
+          const next = {};
+          if (preferences) {
+            if (typeof preferences.blockAdEnabled === "boolean") {
+              next.blockAdEnabled = preferences.blockAdEnabled;
+            }
+            if (preferences.skipConfig) {
+              next.skipConfig = preferences.skipConfig;
+            }
+          }
+          if (siteConfig) {
+            if (!siteConfig.allowUserCustomSources) {
+              next.videoSources = Array.isArray(siteConfig.videoSources)
+                ? siteConfig.videoSources
+                : DEFAULT_VIDEO_SOURCES;
+              next.danmakuSources = Array.isArray(siteConfig.danmakuSources)
+                ? siteConfig.danmakuSources
+                : DEFAULT_DANMAKU_SOURCES;
+              if (siteConfig.doubanProxy) next.doubanProxy = siteConfig.doubanProxy;
+              if (siteConfig.doubanImageProxy) {
+                next.doubanImageProxy = siteConfig.doubanImageProxy;
+              }
+            } else {
+              // Keep local overrides if present, else fallback to admin siteConfig
+              next.videoSources =
+                state.videoSources?.length > 0
+                  ? state.videoSources
+                  : siteConfig.videoSources || DEFAULT_VIDEO_SOURCES;
+              next.danmakuSources =
+                state.danmakuSources?.length > 0
+                  ? state.danmakuSources
+                  : siteConfig.danmakuSources || DEFAULT_DANMAKU_SOURCES;
+              next.doubanProxy =
+                state.doubanProxy || siteConfig.doubanProxy;
+              next.doubanImageProxy =
+                state.doubanImageProxy || siteConfig.doubanImageProxy;
+            }
+          }
+          return next;
+        }),
 
-      // 设置跳过配置
-      setSkipConfig: (config) => set({skipConfig: config}),
+      setBlockAdEnabled: (enabled) => {
+        set({ blockAdEnabled: enabled });
+        syncUserPreferences({ blockAdEnabled: enabled });
+      },
 
-      // 一键开关所有弹幕源
+      setSkipConfig: (config) => {
+        set({ skipConfig: config });
+        syncUserPreferences({ skipConfig: config });
+      },
+
       setAllDanmakuSourcesEnabled: (enabled) =>
         set((state) => ({
           danmakuSources: state.danmakuSources.map((source) => ({
@@ -33,22 +85,20 @@ export const useSettingsStore = create(
           })),
         })),
 
-      // 检查是否有启用的弹幕源
       hasEnabledDanmakuSources: () => {
         const state = get();
         return state.danmakuSources.some((source) => source.enabled);
       },
 
-      // 设置豆瓣代理
-      setDoubanProxy: (url) => set({doubanProxy: url}),
-      setDoubanImageProxy: (url) => set({doubanImageProxy: url}),
+      setDoubanProxy: (url) => set({ doubanProxy: url }),
+      setDoubanImageProxy: (url) => set({ doubanImageProxy: url }),
 
       toggleSource: (id, type) =>
         set((state) => {
           const key = type === "video" ? "videoSources" : "danmakuSources";
           return {
             [key]: state[key].map((source) =>
-              source.id === id ? {...source, enabled: !source.enabled} : source,
+              source.id === id ? { ...source, enabled: !source.enabled } : source,
             ),
           };
         }),
@@ -71,7 +121,7 @@ export const useSettingsStore = create(
           const key = type === "video" ? "videoSources" : "danmakuSources";
           return {
             [key]: state[key].map((source) =>
-              source.id === id ? {...source, ...updatedData} : source,
+              source.id === id ? { ...source, ...updatedData } : source,
             ),
           };
         }),
@@ -101,15 +151,15 @@ export const useSettingsStore = create(
             sources[index],
           ];
 
-          return {[key]: sources};
+          return { [key]: sources };
         }),
 
       resetToDefaults: (type) =>
-        set((state) => {
+        set(() => {
           if (type === "video") {
-            return {videoSources: DEFAULT_VIDEO_SOURCES};
+            return { videoSources: DEFAULT_VIDEO_SOURCES };
           } else if (type === "danmaku") {
-            return {danmakuSources: DEFAULT_DANMAKU_SOURCES};
+            return { danmakuSources: DEFAULT_DANMAKU_SOURCES };
           } else {
             return {
               videoSources: DEFAULT_VIDEO_SOURCES,
@@ -149,7 +199,7 @@ export const useSettingsStore = create(
             Array.isArray(data.danmakuSources) &&
             data.danmakuSources.length > 0
           ) {
-            const source = data.danmakuSources[0]; // Only keep the first one
+            const source = data.danmakuSources[0];
             if (source.name || source.url) {
               danmakuSources = [
                 {

@@ -4,6 +4,7 @@ import { geist, notoSansSC, notoSerifSC } from "@/app/fonts";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { MotionProvider } from "@/components/MotionProvider";
+import { AccountSyncProvider } from "@/components/AccountSyncProvider";
 
 export const metadata = {
   title: "NextTV - 影视无限",
@@ -31,13 +32,15 @@ export default function RootLayout({ children }) {
           跳到主要内容
         </a>
         <MotionProvider>
-          <Suspense fallback={<div className="h-16 shrink-0" />}>
-            <Navbar />
-          </Suspense>
-          <main id="main-content" tabIndex={-1} className="flex-1 flex flex-col items-center w-full px-4 sm:px-6 xl:px-8 pb-10 outline-none">
-            {children}
-          </main>
-          <Footer />
+          <AccountSyncProvider>
+            <Suspense fallback={<div className="h-16 shrink-0" />}>
+              <Navbar />
+            </Suspense>
+            <main id="main-content" tabIndex={-1} className="flex-1 flex flex-col items-center w-full px-4 sm:px-6 xl:px-8 pb-10 outline-none">
+              {children}
+            </main>
+            <Footer />
+          </AccountSyncProvider>
         </MotionProvider>
       </body>
     </html>

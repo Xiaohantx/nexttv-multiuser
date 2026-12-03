@@ -3,14 +3,43 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
+const lastSyncTimes = new Map();
+const pendingRecords = new Map();
+const SYNC_THROTTLE_MS = 4000;
+
+function sendHistoryRecord(record, keepalive = false) {
+  if (typeof window === 'undefined' || !record?.source || record?.id === undefined) return;
+  fetch('/api/user/history', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(record),
+    keepalive,
+  }).catch(() => {});
+}
+
+export function flushPendingHistorySync() {
+  if (pendingRecords.size === 0) return;
+  for (const [key, record] of pendingRecords.entries()) {
+    lastSyncTimes.set(key, Date.now());
+    sendHistoryRecord(record, true);
+    pendingRecords.delete(key);
+  }
+}
+
 export const usePlayHistoryStore = create(
   persist(
     (set, get) => ({
-      // 播放记录数组，按时间倒序排列
       playHistory: [],
 
-      // 添加或更新播放记录
-      addPlayRecord: (record) => set((state) => {
+      hydrateFromServer: (items) => {
+        lastSyncTimes.clear();
+        pendingRecords.clear();
+        set({
+          playHistory: Array.isArray(items) ? items : [],
+        });
+      },
+
+      addPlayRecord: (record) => {
         const {
           source,
           source_name,
@@ -24,15 +53,7 @@ export const usePlayHistoryStore = create(
           duration,
         } = record;
 
-        // 生成唯一key
         const key = `${source}-${id}`;
-
-        // 移除已存在的相同记录
-        const filteredHistory = state.playHistory.filter(
-          (item) => `${item.source}-${item.id}` !== key
-        );
-
-        // 创建新记录
         const newRecord = {
           source,
           source_name,
@@ -48,23 +69,53 @@ export const usePlayHistoryStore = create(
           updatedAt: Date.now(),
         };
 
-        // 添加到最前面（最新的在前）
-        return {
-          playHistory: [newRecord, ...filteredHistory].slice(0, 20), // 只保留最近20条
-        };
-      }),
+        set((state) => {
+          const filteredHistory = state.playHistory.filter(
+            (item) => `${item.source}-${item.id}` !== key
+          );
+          return {
+            playHistory: [newRecord, ...filteredHistory].slice(0, 50),
+          };
+        });
 
-      // 删除播放记录
-      removePlayRecord: (source, id) => set((state) => ({
-        playHistory: state.playHistory.filter(
-          (item) => !(item.source === source && item.id === id)
-        ),
-      })),
+        const now = Date.now();
+        const lastSynced = lastSyncTimes.get(key) || 0;
+        if (now - lastSynced >= SYNC_THROTTLE_MS) {
+          lastSyncTimes.set(key, now);
+          pendingRecords.delete(key);
+          sendHistoryRecord(newRecord, false);
+        } else {
+          pendingRecords.set(key, newRecord);
+        }
+      },
 
-      // 清空所有播放记录
-      clearPlayHistory: () => set({ playHistory: [] }),
+      removePlayRecord: (source, id) => {
+        const key = `${source}-${id}`;
+        pendingRecords.delete(key);
+        set((state) => ({
+          playHistory: state.playHistory.filter(
+            (item) => !(item.source === source && item.id === id)
+          ),
+        }));
+        if (typeof window !== 'undefined') {
+          const params = new URLSearchParams({
+            source: String(source),
+            id: String(id),
+          });
+          fetch(`/api/user/history?${params.toString()}`, {
+            method: 'DELETE',
+          }).catch(() => {});
+        }
+      },
 
-      // 获取特定视频的播放记录
+      clearPlayHistory: () => {
+        pendingRecords.clear();
+        set({ playHistory: [] });
+        if (typeof window !== 'undefined') {
+          fetch('/api/user/history?all=1', { method: 'DELETE' }).catch(() => {});
+        }
+      },
+
       getPlayRecord: (source, id) => {
         const state = get();
         return state.playHistory.find(

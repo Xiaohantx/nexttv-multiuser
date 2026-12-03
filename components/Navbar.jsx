@@ -10,10 +10,13 @@ import { useMediaQuery, MOBILE_QUERY } from "@/hooks/useMediaQuery";
 import { usePlayHistoryStore } from "@/store/usePlayHistoryStore";
 import { useFavoritesStore } from "@/store/useFavoritesStore";
 import { pushBrowseRoute } from "@/store/useBrowseScrollStore";
+import { useAuthStore } from "@/store/useAuthStore";
+import { isAdminRole } from "@/lib/roles";
 import Image from "next/image";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { SearchBox } from "@/components/SearchBox";
+import { UserMenu } from "@/components/UserMenu";
 import {
   MaterialSymbolsHistoryRounded,
   MaterialSymbolsFavoriteOutlineRounded,
@@ -22,6 +25,7 @@ import {
   MaterialSymbolsHomeOutlineRounded,
   MaterialSymbolsGridViewOutlineRounded,
   MaterialSymbolsSearchRounded,
+  MaterialSymbolsPerson2OutlineRounded,
   SimpleIconsGithub,
 } from "@/components/icons";
 
@@ -62,6 +66,9 @@ export function Navbar() {
   const favorites = useFavoritesStore((state) => state.favorites);
   const removeFavorite = useFavoritesStore((state) => state.removeFavorite);
   const clearFavorites = useFavoritesStore((state) => state.clearFavorites);
+
+  const user = useAuthStore((state) => state.user);
+  const siteConfig = useAuthStore((state) => state.siteConfig);
 
   // 点击外部或按 Esc 关闭面板
   useEffect(() => {
@@ -124,12 +131,18 @@ export function Navbar() {
           <Link
             href="/"
             onClick={() => setOpenPanel(null)}
-            aria-label="NextTV 首页"
+            aria-label={siteConfig?.siteName || "NextTV 首页"}
             className="flex items-center gap-2 select-none shrink-0 rounded-lg min-h-11"
           >
             <Image src="/logo.png" alt="" loading="eager" width={24} height={28} className="h-7 w-auto object-contain" />
             <span className="text-[20px] font-bold leading-none tracking-tight text-ink">
-              Next<span className="text-primary-dark">TV</span>
+              {siteConfig?.siteName && siteConfig.siteName !== "NextTV - 影视无限" ? (
+                siteConfig.siteName
+              ) : (
+                <>
+                  Next<span className="text-primary-dark">TV</span>
+                </>
+              )}
             </span>
           </Link>
 
@@ -201,6 +214,21 @@ export function Navbar() {
               </AnimatePresence>
             </div>
 
+            {isAdminRole(user?.role) && (
+              <Link
+                href="/admin"
+                onClick={() => setOpenPanel(null)}
+                aria-current={pathname === "/admin" ? "page" : undefined}
+                className={`hidden md:flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors ${
+                  pathname === "/admin"
+                    ? "bg-primary-soft text-primary-dark"
+                    : "text-muted hover:bg-surface-active hover:text-ink"
+                }`}
+              >
+                管理后台
+              </Link>
+            )}
+
             <Link
               href="/settings"
               onClick={() => setOpenPanel(null)}
@@ -211,6 +239,8 @@ export function Navbar() {
             >
               <MaterialSymbolsSettingsOutlineRounded className="text-xl" aria-hidden="true" />
             </Link>
+
+            <UserMenu onNavigate={() => setOpenPanel(null)} />
 
             <span className="hidden md:block h-5 w-px bg-line mx-1" aria-hidden="true" />
             <Link
@@ -264,6 +294,14 @@ export function Navbar() {
           Icon={MaterialSymbolsSettingsOutlineRounded}
           active={isActiveRoute("/settings")}
         />
+        {isAdminRole(user?.role) && (
+          <BottomNavLink
+            href="/admin"
+            label="管理"
+            Icon={MaterialSymbolsPerson2OutlineRounded}
+            active={isActiveRoute("/admin")}
+          />
+        )}
       </m.nav>
       </LayoutGroup>
 

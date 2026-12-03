@@ -1,20 +1,34 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { findUserByUsername, verifyPassword } from "@/lib/db";
 import { createSession, deleteSession } from "@/lib/session";
 
 export async function login(prevState, formData) {
-  const password = formData.get("password");
+  const username = String(formData.get("username") || "").trim();
+  const password = String(formData.get("password") || "");
 
-  if (!password || !password.trim()) {
+  if (!username) {
+    return { error: "请输入用户名" };
+  }
+  if (!password) {
     return { error: "请输入密码" };
   }
 
-  if (password.trim() !== process.env.PASSWORD) {
-    return { error: "密码错误，请重试" };
+  const user = findUserByUsername(username);
+  if (!user) {
+    return { error: "用户名或密码错误" };
+  }
+  if (user.disabled) {
+    return { error: "该账户已被管理员禁用" };
   }
 
-  await createSession();
+  const ok = await verifyPassword(password, user.password_hash);
+  if (!ok) {
+    return { error: "用户名或密码错误" };
+  }
+
+  await createSession(user);
   redirect("/");
 }
 

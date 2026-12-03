@@ -1,19 +1,45 @@
 import { NextResponse } from "next/server";
-import { decrypt } from "@/lib/session-token";
+import { decrypt, verifySeleneAuthCookieValue } from "@/lib/session-token";
+import { isAdminRole } from "@/lib/roles";
 
-const publicRoutes = ["/login"];
+const publicPageRoutes = ["/login", "/register"];
+const publicApiRoutes = new Set([
+  "/api/health",
+  "/api/login",
+  "/api/logout",
+  "/api/auth/login",
+  "/api/auth/register",
+  "/api/auth/logout",
+  "/api/site/public",
+]);
 const publicAssets = ["/logo.png", "/favicon.ico", "/sitemap.xml", "/robots.txt"];
+
+async function resolveRequestSession(request) {
+  const sessionCookie = request.cookies.get("session")?.value;
+  if (sessionCookie) {
+    const decoded = await decrypt(sessionCookie);
+    if (decoded?.userId) return decoded;
+  }
+  const authCookie = request.cookies.get("auth")?.value;
+  if (authCookie) {
+    const decoded = await verifySeleneAuthCookieValue(authCookie);
+    if (decoded?.userId) return decoded;
+  }
+  return null;
+}
 
 export async function proxy(request) {
   const { pathname } = request.nextUrl;
 
   if (
-    pathname === "/api" ||
-    pathname.startsWith("/api/") ||
     pathname === "/_next" ||
     pathname.startsWith("/_next/") ||
     publicAssets.includes(pathname)
   ) {
+    return NextResponse.next();
+  }
+
+  if (publicApiRoutes.has(pathname)) {
     return NextResponse.next();
   }
 
@@ -24,27 +50,58 @@ export async function proxy(request) {
     );
   }
 
-  const sessionCookie = request.cookies.get("session")?.value;
-  const isPublicRoute = publicRoutes.includes(pathname);
-  const session = sessionCookie ? await decrypt(sessionCookie) : null;
+  const hasAnyAuthCookie = Boolean(
+    request.cookies.get("session")?.value || request.cookies.get("auth")?.value,
+  );
+  const isApiRoute = pathname === "/api" || pathname.startsWith("/api/");
+  const isPublicPage = publicPageRoutes.includes(pathname);
+  const session = await resolveRequestSession(request);
+  const hasUserSession = Boolean(session?.userId);
 
-  if (isPublicRoute && session) {
+  if (isApiRoute) {
+    if (!hasUserSession) {
+      return NextResponse.json(
+        { error: "未登录或登录已过期" },
+        { status: 401, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+    if (
+      (pathname === "/api/admin" || pathname.startsWith("/api/admin/")) &&
+      !isAdminRole(session.role)
+    ) {
+      return NextResponse.json(
+        { error: "需要管理员权限" },
+        { status: 403, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+    return NextResponse.next();
+  }
+
+  if (isPublicPage && hasUserSession) {
     return NextResponse.redirect(new URL("/", request.url));
   }
 
-  if (!isPublicRoute) {
-    if (!sessionCookie) {
+  if (!isPublicPage) {
+    if (!hasAnyAuthCookie) {
       const url = new URL("/login", request.url);
       url.searchParams.set("error", "unauthenticated");
       return NextResponse.redirect(url);
     }
 
-    if (!session) {
+    if (!hasUserSession) {
       const response = NextResponse.redirect(
         new URL("/login?error=expired", request.url),
       );
       response.cookies.delete("session");
+      response.cookies.delete("auth");
       return response;
+    }
+
+    if (
+      (pathname === "/admin" || pathname.startsWith("/admin/")) &&
+      !isAdminRole(session.role)
+    ) {
+      return NextResponse.redirect(new URL("/", request.url));
     }
   }
 
@@ -53,6 +110,6 @@ export async function proxy(request) {
 
 export const config = {
   matcher: [
-    "/((?!api(?:/|$)|_next(?:/|$)|logo\\.png$|favicon\\.ico$|sitemap\\.xml$|robots\\.txt$).*)",
+    "/((?!_next(?:/|$)|logo\\.png$|favicon\\.ico$|sitemap\\.xml$|robots\\.txt$).*)",
   ],
 };

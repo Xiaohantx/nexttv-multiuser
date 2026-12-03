@@ -11,6 +11,7 @@ import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import { usePlayHistoryStore } from "@/store/usePlayHistoryStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
+import { useAuthStore } from "@/store/useAuthStore";
 import { fetchRecommendations, loadUserTags, saveUserTags, defaultMovieTags, defaultTvTags, convertDoubanToMovie } from "@/lib/doubanApi";
 import {
   MaterialSymbolsMovieOutlineRounded,
@@ -38,6 +39,7 @@ export default function Home() {
   const playHistory = usePlayHistoryStore((state) => state.playHistory);
   // 获取豆瓣代理设置
   const doubanProxy = useSettingsStore((state) => state.doubanProxy);
+  const siteConfig = useAuthStore((state) => state.siteConfig);
 
   useEffect(() => {
     async function hydrateUserTags() {
@@ -179,6 +181,12 @@ export default function Home() {
 
   return (
     <div className="w-full max-w-[1440px] flex flex-col gap-5 sm:gap-6 pt-5 sm:pt-6 page-enter">
+      {siteConfig?.announcement && (
+        <div className="rounded-xl border border-line bg-surface-light px-4 py-2.5 text-sm text-ink shadow-card">
+          <span className="mr-2 font-semibold text-primary-dark">站点公告</span>
+          <span className="text-muted">{siteConfig.announcement}</span>
+        </div>
+      )}
       <section aria-labelledby="discovery-heading" className="grid gap-4 md:grid-cols-[auto_minmax(0,1fr)] md:items-center md:gap-8">
         <h1 id="discovery-heading" className="page-heading sr-only md:not-sr-only">发现影片</h1>
         <div className="w-full max-w-2xl md:ml-auto"><SearchBox /></div>

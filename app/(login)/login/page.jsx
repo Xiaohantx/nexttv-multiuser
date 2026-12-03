@@ -1,12 +1,13 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect, useState, Suspense } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useState, Suspense } from "react";
 import { login } from "@/app/actions/auth";
 import {
   MaterialSymbolsErrorRounded,
   MaterialSymbolsLoginRounded,
+  MaterialSymbolsPerson2OutlineRounded,
   MaterialSymbolsVisibilityOffOutlineRounded,
   MaterialSymbolsVisibilityOutlineRounded,
   MaterialSymbolsWarningRounded,
@@ -21,27 +22,55 @@ function LoginForm() {
   const [state, formAction, isPending] = useActionState(login, undefined);
   const searchParams = useSearchParams();
   const [showPassword, setShowPassword] = useState(false);
+  const [siteInfo, setSiteInfo] = useState({
+    siteName: "NextTV - 影视无限",
+    announcement: "",
+    allowRegistration: false,
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/site/public", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data) {
+          setSiteInfo(data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const proxyError = searchParams.get("error");
   const proxyMessage = ERROR_MESSAGES[proxyError] || null;
 
   return (
     <div className="w-full min-h-[80vh] flex flex-col items-center justify-center page-enter">
-      <div className={`w-full max-w-md mx-auto transition-transform ${state?.error ? "animate-shake" : ""}`}>
-        {/* Title */}
+      <div
+        className={`w-full max-w-md mx-auto transition-transform ${
+          state?.error ? "animate-shake" : ""
+        }`}
+      >
         <div className="text-center mb-8">
           <h1 className="text-2xl md:text-3xl font-bold text-gray-900 mb-2">
             欢迎回来
           </h1>
           <p className="text-gray-400 text-sm">
-            请输入密码以继续访问
+            登录你的账户以同步观看进度与个人收藏
           </p>
         </div>
 
-        {/* Form Card */}
-        <div className="bg-white border border-gray-200/80 rounded-2xl p-6 md:p-8">
+        {siteInfo.announcement && (
+          <div className="mb-4 rounded-xl border border-line bg-surface-light px-4 py-3 text-xs text-muted">
+            <span className="font-semibold text-ink mr-1.5">公告：</span>
+            {siteInfo.announcement}
+          </div>
+        )}
+
+        <div className="bg-white border border-gray-200/80 rounded-2xl p-6 md:p-8 shadow-soft">
           <form action={formAction} className="space-y-5">
-            {/* Proxy redirect error banner */}
             {proxyMessage && !state?.error && (
               <div className="flex items-center gap-2 px-4 py-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-700 text-sm">
                 <MaterialSymbolsWarningRounded className="shrink-0 text-[18px]" />
@@ -49,7 +78,33 @@ function LoginForm() {
               </div>
             )}
 
-            {/* Password Field */}
+            <div>
+              <label
+                htmlFor="login-username"
+                className="block text-sm font-semibold text-gray-700 mb-2"
+              >
+                用户名
+              </label>
+              <div className="relative">
+                <input
+                  id="login-username"
+                  name="username"
+                  type="text"
+                  required
+                  placeholder="请输入用户名（默认管理员 admin）"
+                  className="w-full px-4 py-3 pl-10 text-sm rounded-xl border border-gray-200 bg-gray-50 focus:ring-primary/40 focus:border-primary text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:bg-white transition-all"
+                  autoFocus
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  disabled={isPending}
+                />
+                <MaterialSymbolsPerson2OutlineRounded
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-lg text-gray-400"
+                />
+              </div>
+            </div>
+
             <div>
               <label
                 htmlFor="login-password"
@@ -62,13 +117,13 @@ function LoginForm() {
                   id="login-password"
                   name="password"
                   type={showPassword ? "text" : "password"}
-                  placeholder="请输入访问密码"
+                  required
+                  placeholder="请输入密码"
                   className={`w-full px-4 py-3 pr-12 text-sm rounded-xl border ${
                     state?.error
                       ? "border-red-300 bg-red-50/50 focus:ring-red-300/40 focus:border-red-400"
                       : "border-gray-200 bg-gray-50 focus:ring-primary/40 focus:border-primary"
                   } text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:bg-white transition-all`}
-                  autoFocus
                   autoComplete="current-password"
                   disabled={isPending}
                 />
@@ -87,7 +142,6 @@ function LoginForm() {
                 </button>
               </div>
 
-              {/* Server Action Error */}
               {state?.error && (
                 <div className="mt-2">
                   <p className="text-xs text-red-500 flex items-center gap-1">
@@ -98,7 +152,6 @@ function LoginForm() {
               )}
             </div>
 
-            {/* Login Button */}
             <button
               id="login-submit"
               type="submit"
@@ -137,11 +190,22 @@ function LoginForm() {
               )}
             </button>
           </form>
+
+          {siteInfo.allowRegistration && (
+            <div className="mt-5 border-t border-gray-100 pt-4 text-center text-xs text-gray-500">
+              还没有账户？{" "}
+              <Link
+                href="/register"
+                className="font-semibold text-primary-dark hover:underline"
+              >
+                立即注册
+              </Link>
+            </div>
+          )}
         </div>
 
-        {/* Footer hint */}
-        <p className="text-center text-xs text-gray-300 mt-6">
-          NextTV · 影视无限
+        <p className="text-center text-xs text-gray-400 mt-6">
+          {siteInfo.siteName}
         </p>
       </div>
     </div>

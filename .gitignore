@@ -35,3 +35,7 @@ CLAUDE.md
 skills-lock.json
 .kilo
 .oil-ui
+data/
+*.db
+*.db-wal
+*.db-shm
