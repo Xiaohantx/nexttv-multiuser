@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { login } from "@/app/actions/auth";
 import {
+  MaterialSymbolsCheckRounded,
   MaterialSymbolsErrorRounded,
   MaterialSymbolsLoginRounded,
   MaterialSymbolsPerson2OutlineRounded,
@@ -24,8 +25,10 @@ function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [siteInfo, setSiteInfo] = useState({
     siteName: "NextTV - 影视无限",
+    siteTitle: "NextTV - 影视无限",
     announcement: "",
     allowRegistration: false,
+    emailEnabled: false,
   });
 
   useEffect(() => {
@@ -35,6 +38,10 @@ function LoginForm() {
       .then((data) => {
         if (!cancelled && data) {
           setSiteInfo(data);
+          const nextTitle = data.siteTitle || data.siteName;
+          if (nextTitle) {
+            document.title = nextTitle;
+          }
         }
       })
       .catch(() => {});
@@ -45,6 +52,7 @@ function LoginForm() {
 
   const proxyError = searchParams.get("error");
   const proxyMessage = ERROR_MESSAGES[proxyError] || null;
+  const resetSuccess = searchParams.get("reset") === "success";
 
   return (
     <div className="w-full min-h-[80vh] flex flex-col items-center justify-center page-enter">
@@ -71,7 +79,14 @@ function LoginForm() {
 
         <div className="bg-white border border-gray-200/80 rounded-2xl p-6 md:p-8 shadow-soft">
           <form action={formAction} className="space-y-5">
-            {proxyMessage && !state?.error && (
+            {resetSuccess && !state?.error && (
+              <div className="flex items-center gap-2 px-4 py-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm">
+                <MaterialSymbolsCheckRounded className="shrink-0 text-[18px]" />
+                密码已重置，请使用新密码登录
+              </div>
+            )}
+
+            {proxyMessage && !state?.error && !resetSuccess && (
               <div className="flex items-center gap-2 px-4 py-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-700 text-sm">
                 <MaterialSymbolsWarningRounded className="shrink-0 text-[18px]" />
                 {proxyMessage}
@@ -83,7 +98,7 @@ function LoginForm() {
                 htmlFor="login-username"
                 className="block text-sm font-semibold text-gray-700 mb-2"
               >
-                用户名
+                用户名 / 邮箱
               </label>
               <div className="relative">
                 <input
@@ -91,7 +106,7 @@ function LoginForm() {
                   name="username"
                   type="text"
                   required
-                  placeholder="请输入用户名（默认管理员 admin）"
+                  placeholder="请输入用户名或已绑定邮箱"
                   className="w-full px-4 py-3 pl-10 text-sm rounded-xl border border-gray-200 bg-gray-50 focus:ring-primary/40 focus:border-primary text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:bg-white transition-all"
                   autoFocus
                   autoComplete="username"
@@ -106,12 +121,22 @@ function LoginForm() {
             </div>
 
             <div>
-              <label
-                htmlFor="login-password"
-                className="block text-sm font-semibold text-gray-700 mb-2"
-              >
-                密码
-              </label>
+              <div className="flex items-center justify-between mb-2">
+                <label
+                  htmlFor="login-password"
+                  className="block text-sm font-semibold text-gray-700"
+                >
+                  密码
+                </label>
+                {siteInfo.emailEnabled && (
+                  <Link
+                    href="/forgot-password"
+                    className="text-xs font-medium text-primary-dark hover:underline"
+                  >
+                    忘记密码？
+                  </Link>
+                )}
+              </div>
               <div className="relative">
                 <input
                   id="login-password"
@@ -189,19 +214,16 @@ function LoginForm() {
                 </>
               )}
             </button>
-          </form>
 
-          {siteInfo.allowRegistration && (
-            <div className="mt-5 border-t border-gray-100 pt-4 text-center text-xs text-gray-500">
-              还没有账户？{" "}
+            {siteInfo.allowRegistration && (
               <Link
                 href="/register"
-                className="font-semibold text-primary-dark hover:underline"
+                className="w-full py-2.5 border border-gray-200 bg-gray-50 hover:bg-gray-100 text-gray-800 rounded-xl text-sm font-semibold transition-all flex items-center justify-center"
               >
-                立即注册
+                注册新账户
               </Link>
-            </div>
-          )}
+            )}
+          </form>
         </div>
 
         <p className="text-center text-xs text-gray-400 mt-6">

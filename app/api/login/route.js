@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { findUserByUsername, verifyPassword } from "@/lib/db";
+import { findUserByIdentifier, verifyPassword } from "@/lib/db";
 import { setSeleneAuthCookie } from "@/lib/session";
 
 export async function POST(request) {
@@ -15,7 +15,7 @@ export async function POST(request) {
       );
     }
 
-    const user = findUserByUsername(username);
+    const user = findUserByIdentifier(username);
     if (!user || user.disabled) {
       return NextResponse.json(
         { error: user?.disabled ? "该账户已被管理员禁用" : "用户名或密码错误" },
@@ -36,6 +36,8 @@ export async function POST(request) {
       user: {
         id: user.id,
         username: user.username,
+        email: user.email || null,
+        emailVerified: Boolean(user.email_verified),
         role: user.role,
       },
     });

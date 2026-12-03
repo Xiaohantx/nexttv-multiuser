@@ -21,6 +21,11 @@ export const useAuthStore = create((set) => ({
       siteConfig: siteConfig || null,
     }),
 
+  setUser: (user) =>
+    set({
+      user: user || null,
+    }),
+
   clearAuth: () =>
     set({
       user: null,

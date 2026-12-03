@@ -63,14 +63,28 @@ export default function AdminPage() {
 
   const [config, setConfig] = useState({
     siteName: "NextTV - 影视无限",
+    siteTitle: "NextTV - 影视无限",
+    siteSubtitle: "让观影回归简单",
     announcement: "",
     allowRegistration: false,
+    requireEmailVerification: true,
     allowUserCustomSources: false,
     videoSources: [],
     danmakuSources: [],
     doubanProxy: "https://movie.douban.cmliussss.com",
     doubanImageProxy: "img.doubanio.cmliussss.com",
   });
+
+  const [smtpStatus, setSmtpStatus] = useState({
+    configured: false,
+    host: null,
+    port: 465,
+    secure: true,
+    userMasked: "",
+    from: null,
+  });
+  const [testEmailTo, setTestEmailTo] = useState("");
+  const [testingEmail, setTestingEmail] = useState(false);
 
   const [users, setUsers] = useState([]);
   const [searchVideo, setSearchVideo] = useState("");
@@ -125,6 +139,7 @@ export default function AdminPage() {
       if (cfgRes.ok) {
         const cfgData = await cfgRes.json();
         if (cfgData.siteConfig) setConfig(cfgData.siteConfig);
+        if (cfgData.smtpStatus) setSmtpStatus(cfgData.smtpStatus);
       }
       if (usersRes.ok) {
         const uData = await usersRes.json();
@@ -157,10 +172,12 @@ export default function AdminPage() {
         return false;
       }
       setConfig(data.siteConfig);
+      if (data.smtpStatus) setSmtpStatus(data.smtpStatus);
       useAuthStore.getState().setSiteConfig(data.siteConfig);
       useSettingsStore.getState().applySiteConfig(data.siteConfig, null);
-      if (data.siteConfig?.siteName) {
-        document.title = data.siteConfig.siteName;
+      const nextTitle = data.siteConfig?.siteTitle || data.siteConfig?.siteName;
+      if (nextTitle) {
+        document.title = nextTitle;
       }
       showNotice("success", "配置已保存并全站生效");
       return true;
@@ -169,6 +186,35 @@ export default function AdminPage() {
       return false;
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleToggleConfigFlag = async (key, value) => {
+    const nextConfig = { ...config, [key]: value };
+    setConfig(nextConfig);
+    await persistConfig(nextConfig);
+  };
+
+  const handleSendTestEmail = async (e) => {
+    e.preventDefault();
+    if (!testEmailTo.trim()) return;
+    setTestingEmail(true);
+    try {
+      const res = await fetch("/api/admin/smtp-test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ to: testEmailTo.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showNotice("error", data?.error || "测试邮件发送失败");
+        return;
+      }
+      showNotice("success", `测试邮件已成功发送至 ${testEmailTo.trim()}`);
+    } catch {
+      showNotice("error", "网络错误，测试邮件发送失败");
+    } finally {
+      setTestingEmail(false);
     }
   };
 
@@ -768,132 +814,251 @@ export default function AdminPage() {
           )}
 
           {activeTab === "site" && (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                persistConfig(config);
-              }}
-              className="rounded-xl bg-surface-light p-4 sm:p-6 space-y-5"
-            >
-              <div>
-                <h2 className="text-base font-semibold">网站基础设置</h2>
-                <p className="mt-1 text-xs text-muted">
-                  配置网站标题、公告以及注册和用户权限策略
-                </p>
-              </div>
-
-              <div>
-                <label className="mb-1 block text-sm font-medium">网站名称</label>
-                <input
-                  type="text"
-                  required
-                  maxLength={64}
-                  className={fieldClassName}
-                  value={config.siteName}
-                  onChange={(e) =>
-                    setConfig({ ...config, siteName: e.target.value })
-                  }
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-sm font-medium">
-                  全站公告（留空则不显示）
-                </label>
-                <textarea
-                  rows={3}
-                  maxLength={500}
-                  className={`${fieldClassName} resize-none`}
-                  placeholder="可选，将展示在首页顶部与登录页"
-                  value={config.announcement}
-                  onChange={(e) =>
-                    setConfig({ ...config, announcement: e.target.value })
-                  }
-                />
-              </div>
-
-              <div className="flex items-center justify-between gap-4 border-t border-line pt-4">
+            <div className="space-y-6">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  persistConfig(config);
+                }}
+                className="rounded-xl bg-surface-light p-4 sm:p-6 space-y-5"
+              >
                 <div>
-                  <span className="text-sm font-medium">开放用户自助注册</span>
-                  <p className="text-xs text-muted">
-                    关闭时仅管理员可创建新账户；开启后登录页会显示注册入口
+                  <h2 className="text-base font-semibold">网站基础设置</h2>
+                  <p className="mt-1 text-xs text-muted">
+                    配置网页标签标题、品牌名称、副标题、公告以及注册和邮箱验证策略
                   </p>
                 </div>
-                <label className="inline-flex size-11 cursor-pointer items-center justify-center">
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    className="peer sr-only"
-                    checked={Boolean(config.allowRegistration)}
-                    onChange={(e) =>
-                      setConfig({
-                        ...config,
-                        allowRegistration: e.target.checked,
-                      })
-                    }
-                  />
-                  <span
-                    aria-hidden="true"
-                    className="relative h-6 w-10 rounded-full bg-line peer-checked:bg-primary"
-                  >
-                    <span
-                      className={`absolute left-1 top-1 size-4 rounded-full bg-surface-light transition-transform ${
-                        config.allowRegistration
-                          ? "translate-x-4"
-                          : "translate-x-0"
-                      }`}
-                    />
-                  </span>
-                </label>
-              </div>
 
-              <div className="flex items-center justify-between gap-4 border-t border-line pt-4">
-                <div>
-                  <span className="text-sm font-medium">
-                    允许普通用户在本地覆盖数据源
-                  </span>
-                  <p className="text-xs text-muted">
-                    建议保持关闭，由管理员统一管理全站视频源、弹幕源与豆瓣代理
-                  </p>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-sm font-medium">
+                      网站名称（导航栏 / 页脚展示）
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={64}
+                      className={fieldClassName}
+                      value={config.siteName}
+                      onChange={(e) =>
+                        setConfig({ ...config, siteName: e.target.value })
+                      }
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-sm font-medium">
+                      网页标签标题（浏览器 Title）
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={80}
+                      className={fieldClassName}
+                      placeholder="留空则默认使用网站名称"
+                      value={config.siteTitle || ""}
+                      onChange={(e) =>
+                        setConfig({ ...config, siteTitle: e.target.value })
+                      }
+                    />
+                  </div>
                 </div>
-                <label className="inline-flex size-11 cursor-pointer items-center justify-center">
+
+                <div>
+                  <label className="mb-1 block text-sm font-medium">
+                    网站副标题（页脚标语）
+                  </label>
                   <input
-                    type="checkbox"
-                    role="switch"
-                    className="peer sr-only"
-                    checked={Boolean(config.allowUserCustomSources)}
+                    type="text"
+                    maxLength={120}
+                    className={fieldClassName}
+                    placeholder="例如：让观影回归简单"
+                    value={config.siteSubtitle ?? ""}
                     onChange={(e) =>
-                      setConfig({
-                        ...config,
-                        allowUserCustomSources: e.target.checked,
-                      })
+                      setConfig({ ...config, siteSubtitle: e.target.value })
                     }
                   />
-                  <span
-                    aria-hidden="true"
-                    className="relative h-6 w-10 rounded-full bg-line peer-checked:bg-primary"
-                  >
-                    <span
-                      className={`absolute left-1 top-1 size-4 rounded-full bg-surface-light transition-transform ${
-                        config.allowUserCustomSources
-                          ? "translate-x-4"
-                          : "translate-x-0"
-                      }`}
-                    />
-                  </span>
-                </label>
-              </div>
+                </div>
 
-              <div className="flex justify-end pt-2">
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="ui-button ui-button-primary"
-                >
-                  {saving ? "保存中…" : "保存网站配置"}
-                </button>
-              </div>
-            </form>
+                <div>
+                  <label className="mb-1 block text-sm font-medium">
+                    全站公告（留空则不显示）
+                  </label>
+                  <textarea
+                    rows={3}
+                    maxLength={500}
+                    className={`${fieldClassName} resize-none`}
+                    placeholder="可选，将展示在首页顶部与登录页"
+                    value={config.announcement}
+                    onChange={(e) =>
+                      setConfig({ ...config, announcement: e.target.value })
+                    }
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-4 border-t border-line pt-4">
+                  <div>
+                    <span className="text-sm font-medium">开放用户自助注册</span>
+                    <p className="text-xs text-muted">
+                      关闭时仅管理员可创建新账户；开启后登录页会立即显示注册按钮（切换即时生效）
+                    </p>
+                  </div>
+                  <label className="inline-flex size-11 cursor-pointer items-center justify-center">
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      className="peer sr-only"
+                      disabled={saving}
+                      checked={Boolean(config.allowRegistration)}
+                      onChange={(e) =>
+                        handleToggleConfigFlag("allowRegistration", e.target.checked)
+                      }
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="relative h-6 w-10 rounded-full bg-line peer-checked:bg-primary"
+                    >
+                      <span
+                        className={`absolute left-1 top-1 size-4 rounded-full bg-surface-light transition-transform ${
+                          config.allowRegistration
+                            ? "translate-x-4"
+                            : "translate-x-0"
+                        }`}
+                      />
+                    </span>
+                  </label>
+                </div>
+
+                <div className="flex items-center justify-between gap-4 border-t border-line pt-4">
+                  <div>
+                    <span className="text-sm font-medium">
+                      注册时强制验证邮箱
+                    </span>
+                    <p className="text-xs text-muted">
+                      开启后新用户注册需通过邮箱验证码校验，同时支持已绑定邮箱自助找回密码（切换即时生效）
+                    </p>
+                  </div>
+                  <label className="inline-flex size-11 cursor-pointer items-center justify-center">
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      className="peer sr-only"
+                      disabled={saving}
+                      checked={config.requireEmailVerification !== false}
+                      onChange={(e) =>
+                        handleToggleConfigFlag(
+                          "requireEmailVerification",
+                          e.target.checked,
+                        )
+                      }
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="relative h-6 w-10 rounded-full bg-line peer-checked:bg-primary"
+                    >
+                      <span
+                        className={`absolute left-1 top-1 size-4 rounded-full bg-surface-light transition-transform ${
+                          config.requireEmailVerification !== false
+                            ? "translate-x-4"
+                            : "translate-x-0"
+                        }`}
+                      />
+                    </span>
+                  </label>
+                </div>
+
+                <div className="flex items-center justify-between gap-4 border-t border-line pt-4">
+                  <div>
+                    <span className="text-sm font-medium">
+                      允许普通用户在本地覆盖数据源
+                    </span>
+                    <p className="text-xs text-muted">
+                      建议保持关闭，由管理员统一管理全站视频源、弹幕源与豆瓣代理（切换即时生效）
+                    </p>
+                  </div>
+                  <label className="inline-flex size-11 cursor-pointer items-center justify-center">
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      className="peer sr-only"
+                      disabled={saving}
+                      checked={Boolean(config.allowUserCustomSources)}
+                      onChange={(e) =>
+                        handleToggleConfigFlag(
+                          "allowUserCustomSources",
+                          e.target.checked,
+                        )
+                      }
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="relative h-6 w-10 rounded-full bg-line peer-checked:bg-primary"
+                    >
+                      <span
+                        className={`absolute left-1 top-1 size-4 rounded-full bg-surface-light transition-transform ${
+                          config.allowUserCustomSources
+                            ? "translate-x-4"
+                            : "translate-x-0"
+                        }`}
+                      />
+                    </span>
+                  </label>
+                </div>
+
+                <div className="flex justify-end pt-2">
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="ui-button ui-button-primary"
+                  >
+                    {saving ? "保存中…" : "保存网站配置"}
+                  </button>
+                </div>
+              </form>
+
+              <form
+                onSubmit={handleSendTestEmail}
+                className="rounded-xl bg-surface-light p-4 sm:p-6 space-y-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-base font-semibold">
+                      邮箱服务（SMTP）状态与发信测试
+                    </h3>
+                    <p className="mt-1 text-xs text-muted">
+                      发信凭据由服务端环境变量安全托管，不会暴露在前端或代码仓库中
+                    </p>
+                  </div>
+                  {smtpStatus.configured ? (
+                    <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                      已配置：{smtpStatus.host}:{smtpStatus.port} ·{" "}
+                      {smtpStatus.userMasked}
+                    </span>
+                  ) : (
+                    <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">
+                      未配置 SMTP 环境变量
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <input
+                    type="email"
+                    required
+                    className={`${fieldClassName} sm:max-w-xs`}
+                    placeholder="输入接收测试邮件的邮箱"
+                    value={testEmailTo}
+                    onChange={(e) => setTestEmailTo(e.target.value)}
+                    disabled={!smtpStatus.configured || testingEmail}
+                  />
+                  <button
+                    type="submit"
+                    disabled={!smtpStatus.configured || testingEmail}
+                    className="ui-button"
+                  >
+                    {testingEmail ? "发送中…" : "发送测试邮件"}
+                  </button>
+                </div>
+              </form>
+            </div>
           )}
 
           {activeTab === "users" && (
@@ -920,6 +1085,7 @@ export default function AdminPage() {
                   <thead>
                     <tr className="border-b border-line text-xs text-muted">
                       <th className="py-2.5 pr-4 font-medium">用户名</th>
+                      <th className="py-2.5 pr-4 font-medium">邮箱</th>
                       <th className="py-2.5 pr-4 font-medium">角色</th>
                       <th className="py-2.5 pr-4 font-medium">状态</th>
                       <th className="py-2.5 pr-4 font-medium">进度 / 收藏</th>
@@ -948,6 +1114,13 @@ export default function AdminPage() {
                             <span className="ml-1.5 text-xs font-normal text-muted">
                               （当前）
                             </span>
+                          )}
+                        </td>
+                        <td className="py-3 pr-4 text-xs text-muted">
+                          {u.email ? (
+                            <span className="text-ink">{u.email}</span>
+                          ) : (
+                            "未绑定"
                           )}
                         </td>
                         <td className="py-3 pr-4">

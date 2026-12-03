@@ -13,14 +13,22 @@ import {
 export default function RegisterPage() {
   const router = useRouter();
   const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const [infoTip, setInfoTip] = useState("");
   const [pending, setPending] = useState(false);
+  const [sendingCode, setSendingCode] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
   const [siteInfo, setSiteInfo] = useState({
     siteName: "NextTV - 影视无限",
+    siteTitle: "NextTV - 影视无限",
     allowRegistration: false,
+    requireEmailVerification: true,
+    emailEnabled: false,
     loaded: false,
   });
 
@@ -31,15 +39,60 @@ export default function RegisterPage() {
         if (data) {
           setSiteInfo({
             siteName: data.siteName || "NextTV - 影视无限",
+            siteTitle: data.siteTitle || data.siteName || "NextTV - 影视无限",
             allowRegistration: Boolean(data.allowRegistration),
+            requireEmailVerification:
+              data.requireEmailVerification !== false,
+            emailEnabled: Boolean(data.emailEnabled),
             loaded: true,
           });
+          const nextTitle = data.siteTitle || data.siteName;
+          if (nextTitle) {
+            document.title = `注册 - ${nextTitle}`;
+          }
         } else {
           setSiteInfo((prev) => ({ ...prev, loaded: true }));
         }
       })
       .catch(() => setSiteInfo((prev) => ({ ...prev, loaded: true })));
   }, []);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = setTimeout(() => setCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
+
+  const needEmailVerification =
+    siteInfo.requireEmailVerification && siteInfo.emailEnabled;
+
+  const handleSendCode = async () => {
+    setError("");
+    setInfoTip("");
+    if (!email.trim()) {
+      setError("请先输入邮箱地址");
+      return;
+    }
+    setSendingCode(true);
+    try {
+      const res = await fetch("/api/auth/send-code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim(), purpose: "register" }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data?.error || "验证码发送失败");
+        return;
+      }
+      setCooldown(data?.cooldownSeconds || 60);
+      setInfoTip("验证码已发送至你的邮箱，10 分钟内有效");
+    } catch {
+      setError("网络错误，验证码发送失败");
+    } finally {
+      setSendingCode(false);
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -53,7 +106,12 @@ export default function RegisterPage() {
       const res = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify({
+          username,
+          password,
+          email: email.trim() || undefined,
+          code: needEmailVerification ? code.trim() : undefined,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -123,6 +181,66 @@ export default function RegisterPage() {
                 </div>
               </div>
 
+              {needEmailVerification && (
+                <>
+                  <div>
+                    <label
+                      htmlFor="reg-email"
+                      className="block text-sm font-semibold text-gray-700 mb-2"
+                    >
+                      邮箱地址
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        id="reg-email"
+                        type="email"
+                        required
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        placeholder="用于接收验证码及找回密码"
+                        className="min-w-0 flex-1 px-4 py-3 text-sm rounded-xl border border-gray-200 bg-gray-50 focus:ring-primary/40 focus:border-primary text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:bg-white transition-all"
+                        autoComplete="email"
+                        disabled={pending}
+                      />
+                      <button
+                        type="button"
+                        onClick={handleSendCode}
+                        disabled={sendingCode || cooldown > 0 || pending}
+                        className="shrink-0 px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 hover:bg-gray-100 disabled:opacity-50 text-xs font-semibold text-gray-700 transition-colors cursor-pointer"
+                      >
+                        {sendingCode
+                          ? "发送中…"
+                          : cooldown > 0
+                            ? `${cooldown}s 后重试`
+                            : "获取验证码"}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="reg-code"
+                      className="block text-sm font-semibold text-gray-700 mb-2"
+                    >
+                      邮箱验证码
+                    </label>
+                    <input
+                      id="reg-code"
+                      type="text"
+                      inputMode="numeric"
+                      pattern="\d{6}"
+                      maxLength={6}
+                      required
+                      value={code}
+                      onChange={(e) => setCode(e.target.value)}
+                      placeholder="请输入 6 位数字验证码"
+                      className="w-full px-4 py-3 text-sm rounded-xl border border-gray-200 bg-gray-50 focus:ring-primary/40 focus:border-primary text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:bg-white transition-all tracking-widest"
+                      disabled={pending}
+                    />
+                  </div>
+                </>
+              )}
+
               <div>
                 <label
                   htmlFor="reg-password"
@@ -179,6 +297,10 @@ export default function RegisterPage() {
                   disabled={pending}
                 />
               </div>
+
+              {infoTip && !error && (
+                <p className="text-xs text-emerald-600">{infoTip}</p>
+              )}
 
               {error && (
                 <p className="text-xs text-red-500 flex items-center gap-1">

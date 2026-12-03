@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { decrypt, verifySeleneAuthCookieValue } from "@/lib/session-token";
 import { isAdminRole } from "@/lib/roles";
 
-const publicPageRoutes = ["/login", "/register"];
+const publicPageRoutes = ["/login", "/register", "/forgot-password"];
 const publicApiRoutes = new Set([
   "/api/health",
   "/api/login",
@@ -10,6 +10,8 @@ const publicApiRoutes = new Set([
   "/api/auth/login",
   "/api/auth/register",
   "/api/auth/logout",
+  "/api/auth/send-code",
+  "/api/auth/reset-password",
   "/api/site/public",
 ]);
 const publicAssets = ["/logo.png", "/favicon.ico", "/sitemap.xml", "/robots.txt"];

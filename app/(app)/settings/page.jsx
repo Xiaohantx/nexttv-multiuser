@@ -216,11 +216,90 @@ export default function Settings() {
   const [serverOrigin, setServerOrigin] = useState("");
   const [copiedUrl, setCopiedUrl] = useState(false);
 
+  // 邮箱绑定状态
+  const [bindEmailInput, setBindEmailInput] = useState("");
+  const [bindCodeInput, setBindCodeInput] = useState("");
+  const [bindSending, setBindSending] = useState(false);
+  const [bindCooldown, setBindCooldown] = useState(0);
+  const [bindLoading, setBindLoading] = useState(false);
+  const [bindMsg, setBindMsg] = useState({ type: "", text: "" });
+
   useEffect(() => {
     if (typeof window !== "undefined") {
       setServerOrigin(window.location.origin);
     }
   }, []);
+
+  useEffect(() => {
+    if (bindCooldown <= 0) return;
+    const t = setTimeout(() => setBindCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [bindCooldown]);
+
+  const handleSendBindCode = async () => {
+    setBindMsg({ type: "", text: "" });
+    if (!bindEmailInput.trim()) {
+      setBindMsg({ type: "error", text: "请先输入邮箱地址" });
+      return;
+    }
+    setBindSending(true);
+    try {
+      const res = await fetch("/api/auth/send-code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: bindEmailInput.trim(),
+          purpose: "bind_email",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setBindMsg({ type: "error", text: data?.error || "验证码发送失败" });
+        return;
+      }
+      setBindCooldown(data?.cooldownSeconds || 60);
+      setBindMsg({
+        type: "success",
+        text: "验证码已发送至邮箱，10 分钟内有效",
+      });
+    } catch {
+      setBindMsg({ type: "error", text: "网络请求失败" });
+    } finally {
+      setBindSending(false);
+    }
+  };
+
+  const handleBindEmailSubmit = async (e) => {
+    e.preventDefault();
+    setBindMsg({ type: "", text: "" });
+    setBindLoading(true);
+    try {
+      const res = await fetch("/api/auth/bind-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: bindEmailInput.trim(),
+          code: bindCodeInput.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setBindMsg({ type: "error", text: data?.error || "绑定邮箱失败" });
+        return;
+      }
+      if (data.user) {
+        useAuthStore.getState().setUser(data.user);
+      }
+      setBindEmailInput("");
+      setBindCodeInput("");
+      setBindCooldown(0);
+      setBindMsg({ type: "success", text: "邮箱绑定成功，可用于登录与找回密码" });
+    } catch {
+      setBindMsg({ type: "error", text: "网络请求失败" });
+    } finally {
+      setBindLoading(false);
+    }
+  };
 
   const handleCopyServerUrl = async () => {
     if (!serverOrigin) return;
@@ -771,6 +850,85 @@ export default function Settings() {
                   {pwdLoading ? "更新中…" : "更新密码"}
                 </button>
               </div>
+            </form>
+
+            <form
+              onSubmit={handleBindEmailSubmit}
+              className="rounded-xl bg-surface-light p-4 sm:p-6 space-y-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-base font-semibold">邮箱绑定与找回密码</h3>
+                  <p className="mt-1 text-xs text-muted">
+                    绑定邮箱后可用于「用户名或邮箱」登录及自助重置密码
+                  </p>
+                </div>
+                {user?.email ? (
+                  <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                    已绑定：{user.email}
+                  </span>
+                ) : (
+                  <span className="rounded-full bg-surface-active px-2.5 py-0.5 text-xs text-muted">
+                    未绑定邮箱
+                  </span>
+                )}
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+                <input
+                  type="email"
+                  required
+                  className={fieldClassName}
+                  placeholder={user?.email ? "输入新邮箱地址进行更换" : "输入要绑定的邮箱地址"}
+                  value={bindEmailInput}
+                  onChange={(e) => setBindEmailInput(e.target.value)}
+                  disabled={bindLoading}
+                />
+                <button
+                  type="button"
+                  onClick={handleSendBindCode}
+                  disabled={bindSending || bindCooldown > 0 || bindLoading}
+                  className="ui-button shrink-0"
+                >
+                  {bindSending
+                    ? "发送中…"
+                    : bindCooldown > 0
+                      ? `${bindCooldown}s 后重试`
+                      : "发送验证码"}
+                </button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  pattern="\d{6}"
+                  maxLength={6}
+                  required
+                  className={`${fieldClassName} sm:max-w-[200px] tracking-widest`}
+                  placeholder="6 位数字验证码"
+                  value={bindCodeInput}
+                  onChange={(e) => setBindCodeInput(e.target.value)}
+                  disabled={bindLoading}
+                />
+                <button
+                  type="submit"
+                  disabled={bindLoading}
+                  className="ui-button ui-button-primary ml-auto"
+                >
+                  {bindLoading ? "验证中…" : user?.email ? "更换绑定邮箱" : "确认绑定"}
+                </button>
+              </div>
+
+              {bindMsg.text && (
+                <p
+                  className={`text-xs font-medium ${
+                    bindMsg.type === "error" ? "text-danger" : "text-primary-dark"
+                  }`}
+                >
+                  {bindMsg.text}
+                </p>
+              )}
             </form>
 
             <div className="rounded-xl bg-surface-light p-4 sm:p-6 space-y-3">

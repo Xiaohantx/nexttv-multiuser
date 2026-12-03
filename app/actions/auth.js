@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { findUserByUsername, verifyPassword } from "@/lib/db";
+import { findUserByIdentifier, verifyPassword } from "@/lib/db";
 import { createSession, deleteSession } from "@/lib/session";
 
 export async function login(prevState, formData) {
@@ -9,13 +9,13 @@ export async function login(prevState, formData) {
   const password = String(formData.get("password") || "");
 
   if (!username) {
-    return { error: "请输入用户名" };
+    return { error: "请输入用户名或邮箱" };
   }
   if (!password) {
     return { error: "请输入密码" };
   }
 
-  const user = findUserByUsername(username);
+  const user = findUserByIdentifier(username);
   if (!user) {
     return { error: "用户名或密码错误" };
   }

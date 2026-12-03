@@ -11,6 +11,15 @@ import { useSearchHistoryStore } from "@/store/useSearchHistoryStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
 
 export function AccountSyncProvider({ children }) {
+  const siteConfig = useAuthStore((state) => state.siteConfig);
+
+  useEffect(() => {
+    const nextTitle = siteConfig?.siteTitle || siteConfig?.siteName;
+    if (nextTitle) {
+      document.title = nextTitle;
+    }
+  }, [siteConfig?.siteTitle, siteConfig?.siteName]);
+
   useEffect(() => {
     let cancelled = false;
 
@@ -39,8 +48,10 @@ export function AccountSyncProvider({ children }) {
           .getState()
           .applySiteConfig(data.siteConfig, data.preferences);
 
-        if (data.siteConfig?.siteName) {
-          document.title = data.siteConfig.siteName;
+        const nextTitle =
+          data.siteConfig?.siteTitle || data.siteConfig?.siteName;
+        if (nextTitle) {
+          document.title = nextTitle;
         }
       } catch {
         // ignore transient network errors during bootstrap

@@ -11,7 +11,7 @@ const nextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   output: "standalone",
-  serverExternalPackages: ["bun:sqlite"],
+  serverExternalPackages: ["bun:sqlite", "nodemailer"],
   experimental: {
     agentUpgrade: "security",
   },

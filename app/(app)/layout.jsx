@@ -5,6 +5,7 @@ import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { MotionProvider } from "@/components/MotionProvider";
 import { AccountSyncProvider } from "@/components/AccountSyncProvider";
+import { DynamicSiteTitle } from "@/components/DynamicSiteTitle";
 
 export const metadata = {
   title: "NextTV - 影视无限",
@@ -28,6 +29,9 @@ export default function RootLayout({ children }) {
       data-scroll-behavior="smooth"
     >
       <body className="bg-background-light text-ink min-h-dvh flex flex-col pb-mobile-nav selection:bg-primary selection:text-ink">
+        <Suspense fallback={null}>
+          <DynamicSiteTitle />
+        </Suspense>
         <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-4 focus:z-[100] focus:rounded-lg focus:bg-surface-light focus:px-4 focus:py-3 focus:shadow-card">
           跳到主要内容
         </a>
