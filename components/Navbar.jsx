@@ -26,7 +26,7 @@ import {
   MaterialSymbolsGridViewOutlineRounded,
   MaterialSymbolsSearchRounded,
   MaterialSymbolsPerson2OutlineRounded,
-  SimpleIconsGithub,
+  MaterialSymbolsDownload2Outline,
 } from "@/components/icons";
 
 const LIBRARY_TABS = [
@@ -243,15 +243,17 @@ export function Navbar() {
             <UserMenu onNavigate={() => setOpenPanel(null)} />
 
             <span className="hidden md:block h-5 w-px bg-line mx-1" aria-hidden="true" />
-            <Link
-              href="https://github.com/SeqCrafter/NextTV"
+            <a
+              href="https://github.com/MoonTechLab/Selene/releases"
               target="_blank"
               rel="noopener noreferrer"
-              aria-label="GitHub 开源项目"
-              className="ui-button ui-icon-button hidden md:flex border-transparent bg-transparent text-muted btn-press"
+              aria-label="客户端下载"
+              title="下载 Selene 客户端"
+              className="hidden md:flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted hover:bg-surface-active hover:text-ink transition-colors btn-press"
             >
-              <SimpleIconsGithub aria-hidden="true" className="size-5" fill="currentColor" viewBox="0 0 24 24" />
-            </Link>
+              <MaterialSymbolsDownload2Outline aria-hidden="true" className="text-lg" />
+              <span className="hidden lg:inline">客户端下载</span>
+            </a>
           </nav>
         </header>
       </div>
