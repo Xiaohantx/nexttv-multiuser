@@ -92,8 +92,20 @@ export async function POST(request) {
     if (createdId) {
       deleteEmailVerificationCodeById(createdId);
     }
-    const msg = error?.message || "发送验证码失败";
-    const status = msg.includes("过于频繁") || msg.includes("过多") ? 429 : 400;
+    const rawMsg = error?.message || "发送验证码失败";
+    const isMailTransportError =
+      /timeout|ECONN|ETIMEDOUT|ENOTFOUND|EAUTH|socket|greeting/i.test(rawMsg);
+    if (isMailTransportError) {
+      console.error("[send-code] SMTP delivery failed:", rawMsg);
+    }
+    const msg = isMailTransportError
+      ? "邮件服务暂时无法连接，验证码发送失败，请稍后重试或联系管理员"
+      : rawMsg;
+    const status = isMailTransportError
+      ? 502
+      : msg.includes("过于频繁") || msg.includes("过多")
+        ? 429
+        : 400;
     return NextResponse.json({ error: msg }, { status });
   }
 }

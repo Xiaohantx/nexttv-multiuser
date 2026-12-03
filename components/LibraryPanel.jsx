@@ -229,7 +229,7 @@ export function LibraryPanel({
                       </button>
                       <button
                         onClick={() => onDeleteHistory(record)}
-                        className="absolute right-1 md:right-2 top-1/2 flex size-11 md:size-8 -translate-y-1/2 items-center justify-center rounded-full text-gray-400 transition-all hover:bg-red-50 hover:text-red-500 focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100 cursor-pointer btn-press"
+                        className="absolute right-1 md:right-2 top-1/2 flex size-11 md:size-8 -translate-y-1/2 items-center justify-center rounded-full text-gray-400 transition-all hover:bg-red-50 hover:text-red-500 focus-visible:opacity-100 opacity-70 hover:opacity-100 cursor-pointer btn-press"
                         aria-label={`删除 ${record.title} 的观看记录`}
                       >
                         <MaterialSymbolsDeleteOutlineRounded className="text-lg" />

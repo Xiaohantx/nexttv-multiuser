@@ -3,14 +3,16 @@
 import { useRouter } from "next/navigation";
 import { formatTimeRemaining } from "@/lib/util";
 import { useSettingsStore } from "@/store/useSettingsStore";
+import { usePlayHistoryStore } from "@/store/usePlayHistoryStore";
 import { useEffect, useMemo, useState } from "react";
-import { MaterialSymbolsPlayArrowRounded } from "@/components/icons";
+import { MaterialSymbolsPlayArrowRounded, MaterialSymbolsDeleteOutlineRounded } from "@/components/icons";
 
 const UPGRADE_CACHE_TTL = 15 * 60 * 1000;
 const upgradeCache = new Map();
 
 export function ContinueWatching({ playHistory }) {
   const router = useRouter();
+  const removePlayRecord = usePlayHistoryStore((state) => state.removePlayRecord);
   const videoSources = useSettingsStore((state) => state.videoSources);
   const [updatedEpisodes, setUpdatedEpisodes] = useState({});
 
@@ -198,6 +200,19 @@ export function ContinueWatching({ playHistory }) {
                 </div>
               </div>
             </div>
+            <button
+              type="button"
+              aria-label={`删除 ${record.title} 的观看记录`}
+              title="删除观看记录"
+              onClick={(e) => {
+                e.stopPropagation();
+                removePlayRecord(record.source, record.id);
+              }}
+              onKeyDown={(e) => e.stopPropagation()}
+              className="absolute bottom-2 right-2 z-20 flex size-8 items-center justify-center rounded-full text-muted hover:bg-red-50 hover:text-red-500 transition-colors cursor-pointer"
+            >
+              <MaterialSymbolsDeleteOutlineRounded className="text-lg" aria-hidden="true" />
+            </button>
           </div>
           );
         })}
