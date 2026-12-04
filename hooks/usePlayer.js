@@ -5,7 +5,7 @@ import artplayerPluginDanmuku from "artplayer-plugin-danmuku";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import { usePlayHistoryStore } from "@/store/usePlayHistoryStore";
 import { formatTime } from "@/lib/util";
-import { CustomHlsJsLoader } from "@/lib/hlsLoader";
+import { CustomHlsJsLoader, configureHlsLoader, resetHlsPrefetch } from "@/lib/hlsLoader";
 import { replaceDanmakuLoader } from "@/lib/artplayerDanmaku";
 import { createDanmakuLoader } from "@/lib/danmakuApi";
 export function usePlayer({
@@ -259,17 +259,26 @@ export function usePlayer({
               video.hls.destroy();
             }
 
+            resetHlsPrefetch();
+            configureHlsLoader({
+              filterAds: blockAdEnabledRef.current,
+              parallelFragments: true,
+              parts: 3,
+              prefetchFragments: true,
+              prefetchCount: 4,
+              prefetchConcurrency: 3,
+            });
+
             const hls = new Hls({
               debug: false,
               enableWorker: true,
               lowLatencyMode: false,
-              maxBufferLength: 10,
-              backBufferLength: 5,
-              maxBufferSize: 80 * 1000 * 1000,
+              maxBufferLength: 60,
+              maxMaxBufferLength: 120,
+              backBufferLength: 30,
+              maxBufferSize: 150 * 1000 * 1000,
               liveSyncDurationCount: 3,
-              loader: blockAdEnabledRef.current
-                ? CustomHlsJsLoader
-                : Hls.DefaultConfig.loader,
+              loader: CustomHlsJsLoader,
             });
 
             hls.loadSource(url);
@@ -557,6 +566,7 @@ export function usePlayer({
           if (artPlayerRef.current.video && artPlayerRef.current.video.hls) {
             artPlayerRef.current.video.hls.destroy();
           }
+          resetHlsPrefetch();
           artPlayerRef.current.destroy();
           artPlayerRef.current = null;
           console.log("播放器资源已清理");
