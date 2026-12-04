@@ -34,7 +34,9 @@ export function MovieCard({ movie, remark, showSpeedTest = true, eager = false }
 
   const href = movie.source
     ? `/play/${movie.id}?source=${encodeURIComponent(movie.source)}`
-    : `/search?q=${encodeURIComponent(movie.title)}`;
+    : movie.hongguoUrl
+      ? `/search?q=${encodeURIComponent(movie.title)}&source=all&from=short`
+      : `/search?q=${encodeURIComponent(movie.title)}`;
 
   return (
     <m.article

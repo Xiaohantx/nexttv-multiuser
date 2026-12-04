@@ -29,6 +29,7 @@ export default function SearchContent() {
   const [error, setError] = useState(null);
   const [retryCount, setRetryCount] = useState(0);
   const typeParam = searchParams.get("type");
+  const fromShort = searchParams.get("from") === "short";
   const mediaType = ["movie", "tv", "short"].includes(typeParam) ? typeParam : "all";
   const [pageCount, setPageCount] = useState(1);
   const [loadedSearchKey, setLoadedSearchKey] = useState(null);
@@ -42,14 +43,21 @@ export default function SearchContent() {
   const enabledSources = videoSources.filter((s) => s.enabled);
   // 稳定的依赖值，避免 Zustand hydration 引用变化触发重复请求
   const enabledSourceKeys = JSON.stringify(enabledSources.map((s) => [s.key, s.url]));
-  // 从 URL 参数读取源过滤，默认为第一个激活源
+  // 从 URL 参数读取源过滤，支持 "all"；短剧默认聚合全部源并优先短剧源
   const sourceParam = searchParams.get("source");
-  const sourceFilter = sourceParam && enabledSources.some((s) => s.key === sourceParam)
-    ? sourceParam
-    : enabledSources.length > 0 ? enabledSources[0].key : "";
+  const sourceFilter =
+    sourceParam === "all"
+      ? "all"
+      : sourceParam && enabledSources.some((s) => s.key === sourceParam)
+        ? sourceParam
+        : (fromShort || mediaType === "short") && enabledSources.length > 0
+          ? "all"
+          : enabledSources.length > 0
+            ? enabledSources[0].key
+            : "";
   const invalidSource = Boolean(sourceParam) && sourceParam !== sourceFilter;
   const currentPage = !invalidSource && Number.isSafeInteger(pageParam) && pageParam > 0 ? pageParam : 1;
-  const searchKey = JSON.stringify([query, enabledSourceKeys, currentPage, sourceFilter, retryCount]);
+  const searchKey = JSON.stringify([query, enabledSourceKeys, currentPage, sourceFilter, fromShort, retryCount]);
   const isLoading = Boolean(query.trim()) && Boolean(sourceFilter) && (
     loading || loadedSearchKey !== searchKey
   );
@@ -105,8 +113,9 @@ export default function SearchContent() {
           query,
           getCurrentVideoSources(),
           currentPage,
-          sourceFilter || undefined,
+          sourceFilter === "all" ? undefined : sourceFilter || undefined,
           controller.signal,
+          { preferShort: fromShort || mediaType === "short" },
         );
         if (controller.signal.aborted) return;
         setResults(searchData.results);
@@ -150,7 +159,8 @@ export default function SearchContent() {
     }
 
     // 视频源筛选
-    const matchSource = sourceFilter ? result.source === sourceFilter : true;
+    const matchSource =
+      sourceFilter && sourceFilter !== "all" ? result.source === sourceFilter : true;
 
     return matchMediaType && matchSource;
   });
@@ -176,7 +186,12 @@ export default function SearchContent() {
           <div className="flex size-12 items-center justify-center rounded-xl bg-primary-soft text-primary-dark" aria-hidden="true"><MaterialSymbolsSearchRounded className="text-2xl" /></div>
           <h2 className="font-display text-xl font-semibold text-ink">{error.startsWith("未找到") ? "没有找到匹配影片" : "搜索暂时不可用"}</h2>
           <p className="text-sm text-muted leading-7">{error}</p>
-          <button type="button" onClick={() => setRetryCount((count) => count + 1)} className="ui-button">重新搜索</button>
+          <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+            {sourceFilter !== "all" && enabledSources.length > 1 && (
+              <button type="button" onClick={() => handleSourceChange("all")} className="ui-button ui-button-primary">在全部视频源中搜索</button>
+            )}
+            <button type="button" onClick={() => setRetryCount((count) => count + 1)} className="ui-button">重新搜索</button>
+          </div>
         </div>
       );
     }
@@ -187,13 +202,22 @@ export default function SearchContent() {
           {filteredResults.length === 0 && (
             <div className="empty-state">
               <p className="text-sm text-muted">当前分类暂无匹配影片，试试其他类型或视频源。</p>
-              {mediaType !== "all" && <button type="button" className="ui-button mt-4" onClick={() => setMediaType("all")}>查看全部类型</button>}
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                {sourceFilter !== "all" && enabledSources.length > 1 && (
+                  <button type="button" className="ui-button ui-button-primary" onClick={() => handleSourceChange("all")}>在全部视频源中搜索</button>
+                )}
+                {mediaType !== "all" && <button type="button" className="ui-button" onClick={() => setMediaType("all")}>查看全部类型</button>}
+              </div>
             </div>
           )}
           <div className="content-grid">
             {filteredResults.map((movie, index) => (
               <ResultItem key={`${movie.source}-${movie.id}`} index={index}>
-                <MovieCard movie={movie} eager={index < 6} />
+                <MovieCard
+                  movie={movie}
+                  remark={sourceFilter === "all" ? movie.source_name : undefined}
+                  eager={index < 6}
+                />
               </ResultItem>
             ))}
           </div>
@@ -248,6 +272,16 @@ export default function SearchContent() {
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <span className="hidden sm:block text-xs text-muted shrink-0">视频源</span>
             <div aria-label="视频源筛选" className="flex flex-1 min-w-0 gap-1 overflow-x-auto custom-scrollbar py-1">
+              {enabledSources.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => handleSourceChange("all")}
+                  aria-pressed={sourceFilter === "all"}
+                  className="filter-chip btn-press"
+                >
+                  全部源
+                </button>
+              )}
               {enabledSources.map((source) => (
                 <button type="button" key={source.key} onClick={() => handleSourceChange(source.key)} aria-pressed={source.key === sourceFilter} className="filter-chip btn-press">{source.name}</button>
               ))}
