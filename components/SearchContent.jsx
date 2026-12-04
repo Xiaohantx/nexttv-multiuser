@@ -43,16 +43,18 @@ export default function SearchContent() {
   const enabledSources = videoSources.filter((s) => s.enabled);
   // 稳定的依赖值，避免 Zustand hydration 引用变化触发重复请求
   const enabledSourceKeys = JSON.stringify(enabledSources.map((s) => [s.key, s.url]));
-  // 从 URL 参数读取源过滤，支持 "all"；短剧默认聚合全部源并优先短剧源
+  // 从 URL 参数读取源过滤，支持 "all"；默认聚合并搜索全部可用视频源
   const sourceParam = searchParams.get("source");
   const sourceFilter =
     sourceParam === "all"
-      ? "all"
+      ? enabledSources.length > 0
+        ? "all"
+        : ""
       : sourceParam && enabledSources.some((s) => s.key === sourceParam)
         ? sourceParam
-        : (fromShort || mediaType === "short") && enabledSources.length > 0
+        : enabledSources.length > 1
           ? "all"
-          : enabledSources.length > 0
+          : enabledSources.length === 1
             ? enabledSources[0].key
             : "";
   const invalidSource = Boolean(sourceParam) && sourceParam !== sourceFilter;
@@ -249,7 +251,7 @@ export default function SearchContent() {
 
   return (
     <div className="w-full max-w-[1440px] flex flex-col gap-5 sm:gap-6 pt-5 sm:pt-6 page-enter">
-      <section aria-labelledby="search-heading" className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] md:items-center">
+      <section aria-labelledby="search-heading" className="relative z-30 grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] md:items-center">
         <div className="min-w-0">
           <h1 id="search-heading" className="page-heading flex flex-wrap items-baseline gap-3">
             {query ? "搜索结果" : "搜索影片"}
@@ -260,7 +262,9 @@ export default function SearchContent() {
           const params = new URLSearchParams(searchParams);
           params.set("q", value);
           params.delete("page");
-          if (sourceFilter) params.set("source", sourceFilter);
+          params.delete("from");
+          if (sourceFilter && sourceFilter !== "all") params.set("source", sourceFilter);
+          else params.delete("source");
           pushBrowseRoute(router, `/search?${params.toString()}`, { scroll: false });
         }} />
       </section>

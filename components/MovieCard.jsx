@@ -113,6 +113,7 @@ export function MovieCard({ movie, remark, showSpeedTest = true, eager = false }
             sourceKey={movie.source}
             sourceName={movie.source_name}
             sourceUrl={movie.source_url}
+            episodes={movie.episodes}
           />
         )}
       </div>

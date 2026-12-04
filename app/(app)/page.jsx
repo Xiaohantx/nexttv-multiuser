@@ -187,7 +187,7 @@ export default function Home() {
           <span className="text-muted">{siteConfig.announcement}</span>
         </div>
       )}
-      <section aria-labelledby="discovery-heading" className="grid gap-4 md:grid-cols-[auto_minmax(0,1fr)] md:items-center md:gap-8">
+      <section aria-labelledby="discovery-heading" className="relative z-30 grid gap-4 md:grid-cols-[auto_minmax(0,1fr)] md:items-center md:gap-8">
         <h1 id="discovery-heading" className="page-heading sr-only md:not-sr-only">发现影片</h1>
         <div className="w-full max-w-2xl md:ml-auto"><SearchBox /></div>
       </section>
