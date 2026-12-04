@@ -24,20 +24,19 @@ export default function SearchContent() {
   const router = useRouter();
   const query = searchParams.get("q") || "";
   const pageParam = Number(searchParams.get("page"));
-  const [results, setResults] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
+  const [searchState, setSearchState] = useState(null);
+  const searchRunRef = useRef(null);
   const [retryCount, setRetryCount] = useState(0);
   const typeParam = searchParams.get("type");
   const fromShort = searchParams.get("from") === "short";
   const mediaType = ["movie", "tv", "short"].includes(typeParam) ? typeParam : "all";
-  const [pageCount, setPageCount] = useState(1);
-  const [loadedSearchKey, setLoadedSearchKey] = useState(null);
-  const completedSearchRef = useRef(null);
   const videoSources = useSettingsStore((state) => state.videoSources);
   const searchHistory = useSearchHistoryStore((state) => state.searchHistory);
 
-  const getCurrentVideoSources = useEffectEvent(() => videoSources);
+  const getSearchOptions = useEffectEvent(() => ({
+    videoSources,
+    preferShort: fromShort || mediaType === "short",
+  }));
 
   // 只显示已激活的源
   const enabledSources = videoSources.filter((s) => s.enabled);
@@ -60,10 +59,12 @@ export default function SearchContent() {
   const invalidSource = Boolean(sourceParam) && sourceParam !== sourceFilter;
   const currentPage = !invalidSource && Number.isSafeInteger(pageParam) && pageParam > 0 ? pageParam : 1;
   const searchKey = JSON.stringify([query, enabledSourceKeys, currentPage, sourceFilter, fromShort, retryCount]);
-  const isLoading = Boolean(query.trim()) && Boolean(sourceFilter) && (
-    loading || loadedSearchKey !== searchKey
-  );
-  useBrowseScrollRestoration(!isLoading);
+  const canSearch = Boolean(query.trim() && sourceFilter);
+  const currentSearch = canSearch && searchState?.key === searchKey ? searchState : null;
+  const results = currentSearch?.results ?? [];
+  const isSearching = canSearch && !currentSearch?.done;
+  const error = currentSearch?.error;
+  const pageCount = currentSearch?.pageCount ?? 1;
 
   const setMediaType = (type) => {
     const params = new URLSearchParams(searchParams);
@@ -91,62 +92,93 @@ export default function SearchContent() {
     pushBrowseRoute(router, `/search?${params.toString()}`, { scroll: false });
   }
 
-  // 执行搜索
   useEffect(() => {
-    // Activity re-runs effects on reveal; keep the already loaded list and its DOM.
-    if (completedSearchRef.current === searchKey) return;
+    if (!canSearch) {
+      searchRunRef.current = null;
+      return;
+    }
+
+    // Activity aborts pending requests when a user opens a result. Keep the cards
+    // and resume only unfinished sources when the search is shown again.
+    if (searchRunRef.current?.key !== searchKey) {
+      searchRunRef.current = {
+        key: searchKey,
+        results: [],
+        sourceKeys: new Set(),
+        resultKeys: new Set(),
+        failures: 0,
+        done: false,
+        error: null,
+        pageCount: 1,
+      };
+    }
+
+    const run = searchRunRef.current;
+    if (run.done) return;
     const controller = new AbortController();
+    const publish = () => {
+      if (controller.signal.aborted) return;
+      setSearchState({
+        key: searchKey,
+        results: run.results,
+        completedSources: run.sourceKeys.size,
+        pageCount: run.pageCount,
+        done: run.done,
+        error: run.error,
+      });
+    };
+    const { videoSources, preferShort } = getSearchOptions();
+
     async function performSearch() {
-      if (!query || !query.trim()) {
-        setResults([]);
-        setPageCount(1);
-        setError(null);
-        setLoading(false);
-        setLoadedSearchKey(searchKey);
-        completedSearchRef.current = searchKey;
-        return;
-      }
-
-      setLoading(true);
-      setError(null);
-
       try {
-        const searchData = await searchVideos(
+        await searchVideos(
           query,
-          getCurrentVideoSources(),
+          videoSources,
           currentPage,
-          sourceFilter === "all" ? undefined : sourceFilter || undefined,
+          sourceFilter,
           controller.signal,
-          { preferShort: fromShort || mediaType === "short" },
+          {
+            preferShort,
+            skipSourceKeys: run.sourceKeys,
+            onSourceResult({ sourceKey, results, pageCount, failed }) {
+              if (controller.signal.aborted) return;
+              run.sourceKeys.add(sourceKey);
+              if (failed) run.failures += 1;
+              const count = Number(pageCount);
+              if (Number.isSafeInteger(count) && count > run.pageCount) run.pageCount = count;
+
+              const fresh = results.filter((movie) => {
+                const key = `${movie.source}-${movie.id}`;
+                if (run.resultKeys.has(key)) return false;
+                run.resultKeys.add(key);
+                return true;
+              });
+              if (fresh.length > 0) run.results = [...run.results, ...fresh];
+              publish();
+            },
+          },
         );
         if (controller.signal.aborted) return;
-        setResults(searchData.results);
-        const count = Number(searchData.pageCount);
-        setPageCount(Number.isSafeInteger(count) && count > 0 ? count : 1);
-
-        if (searchData.failed) {
-          setError("当前视频源暂时无法访问，请切换视频源或稍后重试。");
-        } else if (searchData.results.length === 0) {
-          setError("未找到匹配影片，可以切换视频源或换个关键词。");
+        if (run.results.length === 0) {
+          run.error = run.sourceKeys.size > 0 && run.sourceKeys.size === run.failures
+            ? "当前视频源暂时无法访问，请切换视频源或稍后重试。"
+            : "未找到匹配影片，可以切换视频源或换个关键词。";
         }
       } catch (err) {
         if (controller.signal.aborted) return;
         console.error("搜索错误:", err);
-        setError("搜索失败，请稍后重试");
-        setResults([]);
-        setPageCount(1);
+        if (run.results.length === 0) run.error = "搜索失败，请稍后重试";
       } finally {
         if (!controller.signal.aborted) {
-          completedSearchRef.current = searchKey;
-          setLoadedSearchKey(searchKey);
-          setLoading(false);
+          run.done = true;
+          publish();
         }
       }
     }
 
-    performSearch();
+    void performSearch();
     return () => controller.abort();
-  }, [query, currentPage, sourceFilter, searchKey]);
+  }, [canSearch, query, currentPage, sourceFilter, searchKey]);
 
   // 根据媒体类型和视频源过滤结果
   const filteredResults = results.filter((result) => {
@@ -167,12 +199,14 @@ export default function SearchContent() {
     return matchMediaType && matchSource;
   });
 
+  useBrowseScrollRestoration(!isSearching || filteredResults.length > 0);
+
   // Render content based on search state - clearer than nested ternaries
   function renderContent() {
     if (query && enabledSources.length === 0) {
       return <div role="status" className="empty-state"><h2 className="font-display text-xl font-semibold text-ink">还没有启用的视频源</h2><p className="text-sm text-muted">启用一个视频源后，就可以搜索影片。</p><Link href="/settings" className="ui-button ui-button-primary">设置视频源</Link></div>;
     }
-    if (isLoading) {
+    if (isSearching && filteredResults.length === 0) {
       return (
         <div aria-busy="true" aria-label="正在搜索影片" className="content-grid">
           {Array.from({ length: 12 }).map((_, index) => (
@@ -224,7 +258,7 @@ export default function SearchContent() {
             ))}
           </div>
 
-          {pageCount > 1 && (
+          {!isSearching && pageCount > 1 && (
             <Pagination
               currentPage={currentPage}
               pageCount={pageCount}
@@ -255,7 +289,12 @@ export default function SearchContent() {
         <div className="min-w-0">
           <h1 id="search-heading" className="page-heading flex flex-wrap items-baseline gap-3">
             {query ? "搜索结果" : "搜索影片"}
-            {query && !isLoading && !error && results.length > 0 && <span role="status" className="font-sans text-xs font-normal text-muted tabular-nums">本页 {filteredResults.length} 个结果</span>}
+            {isSearching && sourceFilter === "all" && (
+              <span role="status" className="font-sans text-xs font-normal text-muted tabular-nums">
+                已完成 {currentSearch?.completedSources ?? 0}/{enabledSources.length} 个源
+              </span>
+            )}
+            {query && !isSearching && !error && results.length > 0 && <span role="status" className="font-sans text-xs font-normal text-muted tabular-nums">本页 {filteredResults.length} 个结果</span>}
           </h1>
         </div>
         <SearchBox key={query} initialValue={query} onSearch={(value) => {

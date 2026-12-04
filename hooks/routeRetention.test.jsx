@@ -133,6 +133,30 @@ async function renderRoute(Component, url, hidden = false, params = {}) {
   });
 }
 
+function holdSearchResponses() {
+  const pending = [];
+  globalThis.fetch = (url, { signal } = {}) => {
+    if (!String(url).startsWith("/api/search?")) return Promise.resolve(new Response(null, { status: 404 }));
+    const apiUrl = new URL(new URL(url, "https://nexttv.test").searchParams.get("apiUrl"));
+    return new Promise((resolve) => {
+      pending.push({
+        query: apiUrl.searchParams.get("wd"), key: apiUrl.pathname.slice(1), signal,
+        finish(title, options = {}) {
+          resolve(Response.json({
+            ...fixture,
+            list: [{ ...fixture.list[0], vod_name: title, ...options }],
+          }));
+        },
+      });
+    });
+  };
+  return pending;
+}
+
+function visibleSearchCards() {
+  return [...container.querySelectorAll('a[href^="/play/"]')];
+}
+
 function VideoDataProbe() {
   const { params, searchParams } = useRetainedRoute();
   const [episode, setEpisode] = useState(0);
@@ -192,6 +216,72 @@ describe("real React Activity route retention", () => {
     expect(container.querySelector('a[href^="/play/"]')).toBe(cardLink);
     await renderRoute(SearchContent, href);
     expect(requests.mock.calls.length).toBe(count);
+  });
+
+  test("shows the first matching card before slower sources and appends without moving it", async () => {
+    const pending = holdSearchResponses();
+    await renderRoute(SearchContent, "/search?q=film&type=movie");
+    expect(pending).toHaveLength(2);
+    await act(async () => pending[1].finish("Fast film", { type_name: "电影" }));
+    const [firstCard] = visibleSearchCards();
+    expect(firstCard.textContent).toBe("Fast film");
+    expect(container.textContent).toContain("已完成 1/2 个源");
+    expect(container.querySelector('[aria-current="page"]')).toBeNull();
+
+    await act(async () => pending[0].finish("Slow film", { type_name: "电影" }));
+    expect(visibleSearchCards()[0]).toBe(firstCard);
+    expect(visibleSearchCards().map((card) => card.textContent)).toEqual(["Fast film", "Slow film"]);
+    expect(container.querySelector('[aria-current="page"]').textContent).toBe("1");
+  });
+
+  test("keeps searching when early sources do not match the selected media type", async () => {
+    const pending = holdSearchResponses();
+    await renderRoute(SearchContent, "/search?q=film&type=movie");
+    await act(async () => pending[0].finish("TV show", { type_name: "电视剧" }));
+    expect(visibleSearchCards()).toHaveLength(0);
+    expect(container.querySelector('[aria-label="正在搜索影片"]')).not.toBeNull();
+    expect(container.textContent).not.toContain("当前分类暂无匹配影片");
+
+    await act(async () => pending[1].finish("Matching film", { type_name: "电影" }));
+    expect(visibleSearchCards().map((card) => card.textContent)).toEqual(["Matching film"]);
+  });
+
+  test("discards late search responses after the keyword changes", async () => {
+    const pending = holdSearchResponses();
+    await renderRoute(SearchContent, "/search?q=film");
+    await act(async () => pending[0].finish("Old first"));
+    expect(visibleSearchCards()[0].textContent).toBe("Old first");
+
+    await renderRoute(SearchContent, "/search?q=other");
+    expect(pending[1].signal.aborted).toBe(true);
+    expect(visibleSearchCards()).toHaveLength(0);
+    expect(pending[2].query).toBe("other");
+    await act(async () => {
+      pending[1].finish("Old late");
+      pending[2].finish("New result");
+    });
+    expect(visibleSearchCards().map((card) => card.textContent)).toEqual(["New result"]);
+  });
+
+  test("returning from playback keeps partial result DOM and resumes unfinished sources", async () => {
+    const pending = holdSearchResponses();
+    const href = "/search?q=film";
+    await renderRoute(SearchContent, href);
+    await act(async () => pending[1].finish("Fast film"));
+    const [firstCard] = visibleSearchCards();
+
+    await renderRoute(SearchContent, "/play/7?source=two", true, { id: "7" });
+    expect(pending[0].signal.aborted).toBe(true);
+    expect(visibleSearchCards()[0]).toBe(firstCard);
+    await renderRoute(SearchContent, href);
+    expect(visibleSearchCards()[0]).toBe(firstCard);
+    expect(pending.map((item) => item.key)).toEqual(["one", "two", "one"]);
+    await act(async () => {
+      pending[0].finish("Aborted response");
+      pending[2].finish("Resumed response");
+    });
+    expect(visibleSearchCards()[0]).toBe(firstCard);
+    expect(visibleSearchCards().map((card) => card.textContent)).toEqual(["Fast film", "Resumed response"]);
   });
 
   test("source browsing keeps its selected source, category, page and card DOM while hidden", async () => {
