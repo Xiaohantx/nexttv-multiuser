@@ -199,18 +199,15 @@ export const useSettingsStore = create(
             Array.isArray(data.danmakuSources) &&
             data.danmakuSources.length > 0
           ) {
-            const source = data.danmakuSources[0];
-            if (source.name || source.url) {
-              danmakuSources = [
-                {
-                  id: Date.now().toString() + "d",
-                  name: source.name || source.Name || "",
-                  url: source.url || source.URL || "",
-                  enabled: true,
-                  type: "danmaku",
-                },
-              ];
-            }
+            danmakuSources = data.danmakuSources
+              .map((source, index) => ({
+                id: source.id || Date.now().toString() + "d" + index,
+                name: source.name || source.Name || "",
+                url: source.url || source.URL || "",
+                enabled: source.enabled !== false,
+                type: "danmaku",
+              }))
+              .filter((s) => s.name && s.url);
           }
 
           return {

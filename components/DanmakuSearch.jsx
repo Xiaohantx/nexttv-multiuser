@@ -22,13 +22,15 @@ export function DanmakuSearch({ id, initialTitle, onEpisodeSelect, onAnimeSelect
   const [searching, setSearching] = useState(false);
   const [loadingEpisodes, setLoadingEpisodes] = useState(false);
   const [searchError, setSearchError] = useState("");
+  const [activeSourceUrl, setActiveSourceUrl] = useState("");
 
   const danmakuSources = useSettingsStore((s) => s.danmakuSources);
-  const enabledSource = danmakuSources.find((s) => s.enabled);
+  const enabledSources = danmakuSources.filter((s) => s.enabled && s.url);
+  const enabledSource = enabledSources[0] || null;
   const selectedEpisode = episodes.find((episode) => episode.episodeId === selectedEpisodeId);
 
   const handleSearch = async () => {
-    if (searching || !searchTerm.trim() || !enabledSource) return;
+    if (searching || !searchTerm.trim() || enabledSources.length === 0) return;
 
     setSearching(true);
     setSearchError("");
@@ -38,9 +40,19 @@ export function DanmakuSearch({ id, initialTitle, onEpisodeSelect, onAnimeSelect
     setSelectedEpisodeId(null);
 
     try {
-      const result = await searchAnime(enabledSource.url, searchTerm.trim());
-      if (result?.success && result.animes?.length > 0) {
-        setAnimes(result.animes);
+      let foundAnimes = null;
+      let matchedUrl = "";
+      for (const source of enabledSources) {
+        const result = await searchAnime(source.url, searchTerm.trim());
+        if (result?.success && result.animes?.length > 0) {
+          foundAnimes = result.animes;
+          matchedUrl = source.url;
+          break;
+        }
+      }
+      if (foundAnimes) {
+        setActiveSourceUrl(matchedUrl);
+        setAnimes(foundAnimes);
       } else {
         setSearchError("未找到匹配的剧集");
       }
@@ -52,7 +64,8 @@ export function DanmakuSearch({ id, initialTitle, onEpisodeSelect, onAnimeSelect
   };
 
   const handleAnimeSelect = async (anime) => {
-    if (!enabledSource) return;
+    const targetUrl = activeSourceUrl || enabledSource?.url;
+    if (!targetUrl) return;
 
     setSelectedAnime(anime);
     setSearchError("");
@@ -62,7 +75,7 @@ export function DanmakuSearch({ id, initialTitle, onEpisodeSelect, onAnimeSelect
     onAnimeSelect?.(anime.animeTitle, anime.imageUrl);
 
     try {
-      const result = await getEpisodes(enabledSource.url, anime.animeId);
+      const result = await getEpisodes(targetUrl, anime.animeId);
       if (result?.success && result.bangumi?.episodes?.length > 0) {
         setEpisodes(result.bangumi.episodes);
       } else {
@@ -77,7 +90,7 @@ export function DanmakuSearch({ id, initialTitle, onEpisodeSelect, onAnimeSelect
 
   const handleEpisodeClick = (episode) => {
     setSelectedEpisodeId(episode.episodeId);
-    onEpisodeSelect?.(episode.episodeId);
+    onEpisodeSelect?.(episode.episodeId, activeSourceUrl || enabledSource?.url || "");
   };
 
   const handleBackToSearch = () => {

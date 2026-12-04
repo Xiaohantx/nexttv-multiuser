@@ -267,6 +267,7 @@ export default function AdminPage() {
       setConfig({
         ...config,
         danmakuSources: [
+          ...config.danmakuSources,
           {
             ...danmakuForm,
             id: Date.now().toString(),
@@ -563,7 +564,9 @@ export default function AdminPage() {
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <h3 className="text-base font-semibold">全站弹幕源</h3>
-                    <p className="text-xs text-muted">最多配置 1 个弹幕接口</p>
+                    <p className="text-xs text-muted">
+                      支持配置多个弹幕接口，播放与搜索将按顺序自动回退尝试
+                    </p>
                   </div>
                   <div className="flex gap-2">
                     <button
@@ -576,11 +579,10 @@ export default function AdminPage() {
                       }
                       className="ui-button"
                     >
-                      清空/重置
+                      恢复默认
                     </button>
                     <button
                       type="button"
-                      disabled={config.danmakuSources.length >= 1}
                       onClick={() => {
                         setEditingDanmaku(null);
                         setDanmakuForm({ name: "", url: "" });
@@ -1029,8 +1031,11 @@ export default function AdminPage() {
                   </div>
                   {smtpStatus.configured ? (
                     <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
-                      已配置：{smtpStatus.host}:{smtpStatus.port} ·{" "}
-                      {smtpStatus.userMasked}
+                      已配置：
+                      {smtpStatus.provider === "resend"
+                        ? "Resend HTTPS (443)"
+                        : `${smtpStatus.host}:${smtpStatus.port} (${smtpStatus.secure ? "SSL" : "STARTTLS"})`}{" "}
+                      · {smtpStatus.userMasked}
                     </span>
                   ) : (
                     <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-300">

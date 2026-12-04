@@ -12,8 +12,8 @@ const DanmakuSearch = dynamic(() => import("@/components/DanmakuSearch").then((m
 const NOOP = () => {};
 
 export function DanmakuSearchModal({ isOpen, onClose, initialTitle, onEpisodeConfirm }) {
-  const handleEpisodeSelect = useCallback((episodeId) => {
-    onEpisodeConfirm?.(episodeId);
+  const handleEpisodeSelect = useCallback((episodeId, sourceUrl = "") => {
+    onEpisodeConfirm?.(episodeId, sourceUrl);
     onClose();
   }, [onEpisodeConfirm, onClose]);
 

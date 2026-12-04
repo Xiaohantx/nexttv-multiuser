@@ -21,7 +21,7 @@ export function VideoPlayer({
   useEffect(() => {
     if (!loadManualDanmakuRef) return;
 
-    loadManualDanmakuRef.current = (episodeId) => {
+    loadManualDanmakuRef.current = (episodeId, sourceUrl = "") => {
       if (!artPlayerRef.current || !episodeId) return;
 
       const { danmakuSources } = useSettingsStore.getState();
@@ -32,7 +32,7 @@ export function VideoPlayer({
           artPlayerRef.current.plugins.artplayerPluginDanmuku;
         void replaceDanmakuLoader(
           danmakuPlugin,
-          createDanmakuLoaderDirect(danmakuSources, episodeId),
+          createDanmakuLoaderDirect(danmakuSources, episodeId, sourceUrl),
         );
         danmakuPlugin.show();
         artPlayerRef.current.notice.show = "弹幕已切换";

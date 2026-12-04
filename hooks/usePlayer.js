@@ -89,6 +89,7 @@ export function usePlayer({
           currentTitle,
           currentEpisodeIndex,
           isMovie,
+          videoDetail.title,
         ),
       );
       console.log("弹幕加载已触发");
@@ -139,6 +140,7 @@ export function usePlayer({
           currentTitle,
           currentEpisodeIndex,
           isMovie,
+          videoDetail.title,
         ),
       );
       console.log("弹幕加载已触发");
@@ -182,6 +184,7 @@ export function usePlayer({
           currentTitle,
           realtimeCurrentEpisodeIndex,
           videoDetail.episodes?.length === 1,
+          videoDetail.title,
         )
         : () => Promise.resolve([]);
 

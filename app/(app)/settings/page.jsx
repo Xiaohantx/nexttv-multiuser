@@ -400,10 +400,6 @@ export default function Settings() {
   };
 
   const openDanmakuModal = (source = null) => {
-    if (!source && danmakuSources.length >= 1) {
-      alert("目前仅支持添加一个弹幕源，如需更换请先删除现有弹幕源");
-      return;
-    }
     if (source) {
       setEditingSource(source);
       setDanmakuForm({
@@ -1194,7 +1190,6 @@ export default function Settings() {
                   <button
                     type="button"
                     onClick={() => openDanmakuModal()}
-                    disabled={danmakuSources.length >= 1}
                     aria-label="添加弹幕源"
                     className="ui-button ui-button-primary"
                   >

@@ -45,8 +45,8 @@ function PlayerContent() {
 
   useLayoutEffect(() => () => setShowDanmakuModal(false), []);
 
-  const handleDanmakuEpisodeConfirm = useCallback((episodeId) => {
-    loadManualDanmakuRef.current?.(episodeId);
+  const handleDanmakuEpisodeConfirm = useCallback((episodeId, sourceUrl = "") => {
+    loadManualDanmakuRef.current?.(episodeId, sourceUrl);
   }, []);
 
   const handleCloseDanmakuModal = useCallback(() => {
