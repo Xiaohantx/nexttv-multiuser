@@ -1,9 +1,16 @@
 node_modules
 .next
 .git
+.agent
 .env
 .env.*
 !.env.example
+CLAUDE.md
+.claude
+.mcp.json
+AGENTS.md
+.DS_Store
+*.log
 *.db
 *.db-wal
 *.db-shm

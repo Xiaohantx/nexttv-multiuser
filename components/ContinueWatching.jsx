@@ -4,8 +4,9 @@ import { useRouter } from "next/navigation";
 import { formatTimeRemaining } from "@/lib/util";
 import { useSettingsStore } from "@/store/useSettingsStore";
 import { usePlayHistoryStore } from "@/store/usePlayHistoryStore";
+import { useAuthStore } from "@/store/useAuthStore";
 import { useEffect, useMemo, useState } from "react";
-import { MaterialSymbolsPlayArrowRounded, MaterialSymbolsDeleteOutlineRounded } from "@/components/icons";
+import { MaterialSymbolsPlayArrowRounded, MaterialSymbolsDeleteOutlineRounded, MaterialSymbolsMovieOutlineRounded } from "@/components/icons";
 
 const UPGRADE_CACHE_TTL = 15 * 60 * 1000;
 const upgradeCache = new Map();
@@ -14,6 +15,7 @@ export function ContinueWatching({ playHistory }) {
   const router = useRouter();
   const removePlayRecord = usePlayHistoryStore((state) => state.removePlayRecord);
   const videoSources = useSettingsStore((state) => state.videoSources);
+  const hydrated = useAuthStore((state) => state.hydrated);
   const [updatedEpisodes, setUpdatedEpisodes] = useState({});
 
   const recentHistory = useMemo(
@@ -113,8 +115,14 @@ export function ContinueWatching({ playHistory }) {
     };
   }, [recentHistory, videoSources, historyDependencyKey, sourceUrlDependencyKey]);
 
-  if (!playHistory || playHistory.length === 0) {
-    return null;
+  if (recentHistory.length === 0) {
+    if (!hydrated) return null;
+    return (
+      <section aria-label="继续观看" className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1">
+        <h2 className="font-display text-base sm:text-lg font-semibold text-ink">继续观看</h2>
+        <p className="text-sm text-muted">暂无观看记录</p>
+      </section>
+    );
   }
 
   // 格式化集数信息
@@ -173,8 +181,13 @@ export function ContinueWatching({ playHistory }) {
             <div className="flex gap-3 p-3">
               {/* 海报 */}
               <div className="relative w-16 h-24 bg-surface-active rounded-lg overflow-hidden shrink-0">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={record.poster || undefined} alt="" loading="lazy" decoding="async" onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} className="w-full h-full object-cover" />
+                <div aria-hidden="true" className="absolute inset-0 flex items-center justify-center text-muted/70">
+                  <MaterialSymbolsMovieOutlineRounded className="text-2xl" />
+                </div>
+                {record.poster && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={record.poster} alt="" loading="lazy" decoding="async" onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} className="relative w-full h-full object-cover" />
+                )}
                 {/* 播放图标 */}
                 <div aria-hidden="true" className="absolute inset-0 bg-black/0 group-hover:bg-black/20 group-focus-visible:bg-black/20 transition-colors duration-200 flex items-center justify-center">
                   <div className="w-8 h-8 rounded-full bg-surface-light flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-200">
@@ -186,13 +199,13 @@ export function ContinueWatching({ playHistory }) {
               {/* 信息区域 */}
               <div className="flex-1 flex flex-col justify-between min-w-0">
                 <div>
-                  <h3 className="font-medium text-ink text-sm leading-5 mb-1 line-clamp-2 group-hover:text-primary-dark transition-colors" title={record.title}>{record.title}</h3>
-                  <p className="text-xs text-muted">{formatEpisodeInfo(record)}</p>
-                  {record.source_name && <p className="mt-1 text-xs text-muted truncate">{record.source_name}</p>}
+                  <h3 className="font-medium text-ink text-sm leading-5 mb-1 line-clamp-2 break-words group-hover:text-primary-dark transition-colors" title={record.title}>{record.title}</h3>
+                  <p className="text-xs text-muted truncate">{formatEpisodeInfo(record)}</p>
+                  {record.source_name && <p className="mt-1 text-xs text-muted truncate" title={record.source_name}>{record.source_name}</p>}
                 </div>
 
                 {/* 进度条 */}
-                <div className="mt-2">
+                <div className="mt-2 pr-10">
                    <div className="h-1 bg-line rounded-full overflow-hidden" role="progressbar" aria-label="观看进度" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.floor(progress)}>
                      <div className="h-full bg-primary" style={{ width: `${progress}%` }}></div>
                    </div>
@@ -209,7 +222,7 @@ export function ContinueWatching({ playHistory }) {
                 removePlayRecord(record.source, record.id);
               }}
               onKeyDown={(e) => e.stopPropagation()}
-              className="absolute bottom-2 right-2 z-20 flex size-8 items-center justify-center rounded-full text-muted hover:bg-red-50 hover:text-red-500 transition-colors cursor-pointer"
+              className="absolute bottom-1.5 right-1.5 z-20 flex size-11 items-center justify-center rounded-full text-muted hover:bg-red-50 hover:text-red-500 transition-colors cursor-pointer"
             >
               <MaterialSymbolsDeleteOutlineRounded className="text-lg" aria-hidden="true" />
             </button>

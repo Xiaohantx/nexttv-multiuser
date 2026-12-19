@@ -4,6 +4,7 @@ import { useEffect, useId, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatedDialog } from "@/components/AnimatedDialog";
+import AdminUpstreamBaselineBar from "@/components/AdminUpstreamBaselineBar";
 import { Select } from "@/components/Select";
 import { useAuthStore } from "@/store/useAuthStore";
 import { useSettingsStore } from "@/store/useSettingsStore";
@@ -25,12 +26,40 @@ import {
 const fieldClassName =
   "min-h-11 w-full rounded-lg border border-line bg-background-light px-3 py-2 text-base text-ink placeholder:text-muted focus:bg-surface-light focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-surface-light";
 
+const UPSTREAM_URL_PREFIX = "https://github.com/SeqCrafter/NextTV/";
+
+function classifyUpstreamVersion(data) {
+  const hasSafeUrl =
+    typeof data?.url === "string" && data.url.startsWith(UPSTREAM_URL_PREFIX);
+  if (
+    data?.status === "tag" &&
+    typeof data.tag === "string" &&
+    data.tag &&
+    hasSafeUrl
+  ) {
+    return { state: "tag", data };
+  }
+  if (
+    data?.status === "commit" &&
+    typeof data.commit === "string" &&
+    data.commit &&
+    hasSafeUrl
+  ) {
+    return { state: "commit", data };
+  }
+  if (data?.status === "unrecorded") {
+    return { state: "unrecorded", data };
+  }
+  return { state: "error", data: null };
+}
+
 const Modal = ({ isOpen, onClose, title, children }) => {
   const titleId = useId();
   return (
     <AnimatedDialog
       isOpen={isOpen}
       onClose={onClose}
+      closeOnBackdrop={false}
       labelledBy={titleId}
       overlayClassName="fixed inset-0 z-[60] flex items-end justify-center bg-ink/40 px-2 pt-4 backdrop-blur-sm sm:items-center sm:p-4"
       className="flex max-h-[calc(100dvh-1rem)] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-surface-light text-ink shadow-soft sm:max-h-[90dvh] sm:rounded-2xl"
@@ -60,6 +89,10 @@ export default function AdminPage() {
 
   const [activeTab, setActiveTab] = useState("sources");
   const [loading, setLoading] = useState(true);
+  const [upstreamVersion, setUpstreamVersion] = useState({
+    state: "loading",
+    data: null,
+  });
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState({ type: "", text: "" });
 
@@ -156,10 +189,56 @@ export default function AdminPage() {
 
   useEffect(() => {
     if (!hydrated || !isAdminRole(user?.role)) return;
+    // 管理数据需在客户端水合后异步拉取，加载态在请求前后切换
     // eslint-disable-next-line react-hooks/set-state-in-effect
     loadAdminData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, user?.role]);
+
+  useEffect(() => {
+    if (!hydrated || !isAdminRole(user?.role)) return;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 5000);
+    let active = true;
+
+    const loadUpstreamVersion = async () => {
+      try {
+        const res = await fetch("/api/admin/upstream-version", {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (res.status === 401) {
+          router.replace("/login");
+          if (active) setUpstreamVersion({ state: null, data: null });
+          return;
+        }
+        if (res.status === 403) {
+          router.replace("/");
+          if (active) setUpstreamVersion({ state: null, data: null });
+          return;
+        }
+        if (!res.ok) {
+          if (active) setUpstreamVersion({ state: "error", data: null });
+          return;
+        }
+        const data = await res.json();
+        if (!active) return;
+        setUpstreamVersion(classifyUpstreamVersion(data));
+      } catch {
+        if (active) setUpstreamVersion({ state: "error", data: null });
+      } finally {
+        clearTimeout(timeoutId);
+      }
+    };
+
+    loadUpstreamVersion();
+
+    return () => {
+      active = false;
+      clearTimeout(timeoutId);
+      controller.abort();
+    };
+  }, [hydrated, user?.role, router]);
 
   const persistConfig = async (nextConfig) => {
     setSaving(true);
@@ -473,6 +552,13 @@ export default function AdminPage() {
           </Link>
         </div>
       </header>
+
+      {hydrated && isAdminRole(user?.role) && upstreamVersion.state && (
+        <AdminUpstreamBaselineBar
+          state={upstreamVersion.state}
+          data={upstreamVersion.data}
+        />
+      )}
 
       <div className="mb-6 flex flex-wrap gap-2 border-b border-line pb-3">
         {[

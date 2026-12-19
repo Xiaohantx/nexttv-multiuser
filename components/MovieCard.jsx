@@ -37,6 +37,13 @@ export function MovieCard({ movie, remark, showSpeedTest = true, eager = false }
     : movie.hongguoUrl
       ? `/search?q=${encodeURIComponent(movie.title)}&source=all&from=short`
       : `/search?q=${encodeURIComponent(movie.title)}`;
+  const episodeCount = Array.isArray(movie.episodes) ? movie.episodes.length : 0;
+  const metaParts = [
+    movie.year && movie.year !== "unknown" ? movie.year : null,
+    movie.source_name || null,
+    episodeCount > 1 ? `共 ${episodeCount} 集` : null,
+  ].filter(Boolean);
+  const metaText = metaParts.join(" · ");
 
   return (
     <m.article
@@ -46,9 +53,9 @@ export function MovieCard({ movie, remark, showSpeedTest = true, eager = false }
       className="group relative min-w-0 flex flex-col gap-2.5 rounded-xl focus-within:ring-2 focus-within:ring-primary-dark focus-within:ring-offset-4 focus-within:ring-offset-background-light"
     >
       <div className="relative w-full aspect-2/3 overflow-hidden rounded-xl bg-surface-active ring-1 ring-black/5 transition-[box-shadow] duration-200 group-hover:shadow-soft group-hover:ring-primary/50">
-        <div aria-hidden="true" className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-3 text-muted/70">
+        <div aria-hidden="true" className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-3 text-center text-muted/80">
           <MaterialSymbolsMovieOutlineRounded className="text-3xl" />
-          <span className="text-xs text-center line-clamp-2">{movie.title}</span>
+          <span className="text-xs font-medium">暂无封面</span>
         </div>
         {remark ? (
           <span className="pointer-events-none absolute top-2 right-2 z-20 max-w-[calc(100%_-_1rem)] truncate rounded-md bg-surface-light/95 px-2 py-1 text-xs font-medium text-ink" aria-label={`更新状态 ${remark}`} title={remark}>{remark}</span>
@@ -117,13 +124,13 @@ export function MovieCard({ movie, remark, showSpeedTest = true, eager = false }
           />
         )}
       </div>
-      <div>
-        <h3 className="min-h-12 text-ink text-sm sm:text-[15px] font-medium leading-6 group-hover:text-primary-dark transition-colors" title={movie.title}>
-          <Link href={href} prefetch={false} onNavigate={saveBrowseScrollPosition} className="line-clamp-2 before:absolute before:inset-0 before:z-10 before:rounded-xl focus-visible:outline-none">
+      <div className="min-w-0">
+        <h3 className="min-w-0 min-h-12 text-ink text-sm sm:text-[15px] font-medium leading-6 group-hover:text-primary-dark transition-colors" title={movie.title}>
+          <Link href={href} prefetch={false} onNavigate={saveBrowseScrollPosition} className="line-clamp-2 break-words [overflow-wrap:anywhere] before:absolute before:inset-0 before:z-10 before:rounded-xl focus-visible:outline-none">
             {movie.title}
           </Link>
         </h3>
-        {(movie.year || movie.source_name) && <p className="mt-0.5 text-xs leading-5 text-muted truncate" title={[movie.year, movie.source_name].filter(Boolean).join(" · ")}>{[movie.year, movie.source_name].filter(Boolean).join(" · ")}</p>}
+        {metaText && <p className="mt-0.5 text-xs leading-5 text-muted truncate" title={metaText}>{metaText}</p>}
       </div>
     </m.article>
   );

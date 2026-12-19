@@ -192,7 +192,7 @@ export default function Home() {
         <div className="w-full max-w-2xl md:ml-auto"><SearchBox /></div>
       </section>
 
-      {playHistory && playHistory.length > 0 && <ContinueWatching playHistory={playHistory} />}
+      <ContinueWatching playHistory={playHistory} />
 
       <section aria-label="内容筛选" className="flex flex-col gap-2 xl:flex-row xl:items-center xl:gap-4">
         <div className="self-start"><MediaTypeSwitch value={mediaType} onChange={handleMediaTypeChange} /></div>
@@ -253,7 +253,7 @@ export default function Home() {
             <div className="flex size-12 items-center justify-center rounded-xl bg-primary-soft text-primary-dark" aria-hidden="true"><MaterialSymbolsMovieOutlineRounded className="text-2xl" /></div>
             <h3 className="font-display text-lg font-semibold text-ink">{loadError ? "推荐暂时不可用" : "这个分类还没有内容"}</h3>
             <p className="text-sm leading-7 text-muted">{loadError || "试试其他分类，或稍后再来看看。"}</p>
-            {loadError && <button type="button" className="ui-button ui-button-primary" onClick={() => setRetryCount((count) => count + 1)}>重新加载</button>}
+            {loadError && <button type="button" className="ui-button ui-button-primary" onClick={() => setRetryCount((count) => count + 1)}>重试</button>}
           </div>
         ) : (
           <div className={recommendationGridClassName}>

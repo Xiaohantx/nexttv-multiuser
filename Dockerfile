@@ -22,6 +22,10 @@ ARG EXTERNAL_CONSTANTS_URL=""
 ARG NEXT_CACHE_MAX_MEMORY_SIZE=8388608
 RUN if [ -n "$EXTERNAL_CONSTANTS_URL" ]; then bun -e 'const url = process.env.EXTERNAL_CONSTANTS_URL; const res = await fetch(url, { redirect: "follow" }); if (!res.ok) throw new Error(`Failed to download constants.js: ${res.status} ${res.statusText}`); const text = await res.text(); if (!text.includes("DEFAULT_VIDEO_SOURCES")) throw new Error("Downloaded constants.js does not look like the expected module"); await Bun.write("/app/lib/constants.js", text);'; fi
 
+ARG NEXTTV_UPSTREAM_MODE=""
+ARG NEXTTV_UPSTREAM_REPO=""
+ARG NEXTTV_UPSTREAM_COMMIT=""
+ARG NEXTTV_UPSTREAM_TAG=""
 RUN bun run build
 
 # Production image, copy all the files and run next
@@ -45,6 +49,7 @@ COPY --from=builder --chown=nextjs:nodejs /app/public ./public
 # https://nextjs.org/docs/advanced-features/output-file-tracing
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+COPY --from=builder --chown=nextjs:nodejs /app/.next/upstream-baseline.json ./.next/upstream-baseline.json
 COPY --chown=nextjs:nodejs docker-entrypoint.sh /app/docker-entrypoint.sh
 RUN chmod +x /app/docker-entrypoint.sh
 

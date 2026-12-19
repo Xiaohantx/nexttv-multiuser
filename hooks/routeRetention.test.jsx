@@ -12,12 +12,15 @@ let testWindow;
 let createRoot;
 let SearchContent;
 let SourceBrowsePage;
+let Settings;
 let MotionProvider;
 let useVideoData;
 let settingsStore;
+let authStore;
 let historyStore;
 let scrollStore;
 let originalSettings;
+let originalAuth;
 let originalHistory;
 let originalGlobals;
 let originalAnimate;
@@ -68,18 +71,27 @@ beforeAll(async () => {
   ({ createRoot } = await import("react-dom/client"));
   ({ default: SearchContent } = await import("../components/SearchContent"));
   ({ default: SourceBrowsePage } = await import("../app/(app)/source-browse/page"));
+  ({ default: Settings } = await import("../app/(app)/settings/page"));
   ({ MotionProvider } = await import("../components/MotionProvider"));
   ({ useVideoData } = await import("./useVideoData"));
   ({ useSettingsStore: settingsStore } = await import("../store/useSettingsStore"));
+  ({ useAuthStore: authStore } = await import("../store/useAuthStore"));
   ({ usePlayHistoryStore: historyStore } = await import("../store/usePlayHistoryStore"));
   ({ useBrowseScrollStore: scrollStore } = await import("../store/useBrowseScrollStore"));
   originalSettings = settingsStore.getState();
+  originalAuth = authStore.getState();
   originalHistory = historyStore.getState();
 });
 
 beforeEach(() => {
   testWindow.history.replaceState(null, "", "https://nexttv.test/search?q=film&source=two&page=3");
-  settingsStore.setState({ videoSources: sources });
+  settingsStore.setState({
+    videoSources: sources,
+    danmakuSources: [{ id: "danmaku", name: "测试弹幕源", url: "https://danmaku.test" }],
+  });
+  authStore.setState({
+    siteConfig: { allowUserCustomSources: true },
+  });
   historyStore.setState({ playHistory: [] });
   scrollStore.setState({ entries: {} });
   requests = mock(() => Promise.resolve(new Response(JSON.stringify(fixture), {
@@ -100,6 +112,7 @@ afterEach(async () => {
 
 afterAll(async () => {
   settingsStore.setState(originalSettings);
+  authStore.setState({ siteConfig: originalAuth.siteConfig });
   historyStore.setState(originalHistory);
   await testWindow.happyDOM.abort();
   if (originalAnimate) Object.defineProperty(testWindow.Element.prototype, "animate", originalAnimate);
@@ -142,9 +155,17 @@ function holdSearchResponses() {
       pending.push({
         query: apiUrl.searchParams.get("wd"), key: apiUrl.pathname.slice(1), signal,
         finish(title, options = {}) {
+          const { list, status, ...rest } = options;
+          if (status && status >= 400) {
+            resolve(new Response(JSON.stringify({ error: "failed" }), {
+              status,
+              headers: { "Content-Type": "application/json" },
+            }));
+            return;
+          }
           resolve(Response.json({
             ...fixture,
-            list: [{ ...fixture.list[0], vod_name: title, ...options }],
+            ...(Array.isArray(list) ? { list } : { list: [{ ...fixture.list[0], vod_name: title, ...rest }] }),
           }));
         },
       });
@@ -173,6 +194,48 @@ function UnprotectedRouteProbe() {
   const query = useSearchParams().get("q") || "empty";
   return <article key={query} data-unprotected>{query}</article>;
 }
+
+describe("设置表单弹窗防误触", () => {
+  for (const type of ["视频", "弹幕"]) {
+    for (const editing of [false, true]) {
+      const title = `${editing ? "编辑" : "添加"}${type}源`;
+      test(`${title}忽略遮罩点击和向外拖动，保留表单与明确关闭操作`, async () => {
+        if (type === "弹幕" && !editing) settingsStore.setState({ danmakuSources: [] });
+        await renderRoute(Settings, "/settings");
+        if (type === "弹幕") {
+          const tab = container.querySelector('button[aria-controls="settings-danmaku"]');
+          await act(async () => tab.click());
+        }
+        const trigger = container.querySelector(`button[aria-label${editing ? "^" : ""}="${title}"]`);
+        await act(async () => trigger.click());
+        const dialog = document.querySelector('[role="dialog"]');
+        const overlay = dialog.parentElement;
+        const input = dialog.querySelector("input");
+        const valueSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+        await act(async () => {
+          valueSetter.call(input, "未保存的修改");
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          input.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+          overlay.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+          overlay.click();
+          overlay.dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
+          overlay.click();
+        });
+        expect(document.querySelector('[role="dialog"]')).toBe(dialog);
+        expect(overlay.hasAttribute("inert")).toBe(false);
+        expect(input.value).toBe("未保存的修改");
+        await act(async () => {
+          if (editing) {
+            document.dispatchEvent(new testWindow.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+          } else {
+            dialog.querySelector(`button[aria-label="关闭${title}"]`).click();
+          }
+        });
+        expect(!dialog.isConnected || overlay.hasAttribute("inert")).toBe(true);
+      });
+    }
+  }
+});
 
 describe("real React Activity route retention", () => {
   test("the control case really re-renders hidden children with the global URL", async () => {
@@ -246,8 +309,28 @@ describe("real React Activity route retention", () => {
     expect(visibleSearchCards().map((card) => card.textContent)).toEqual(["Matching film"]);
   });
 
-  test("discards late search responses after the keyword changes", async () => {
+  test("ends loading at aggregate timeout when only non-matching results returned and other sources hang", async () => {
+    function ShortTimeoutSearch() {
+      return <SearchContent searchTimeoutMs={30} />;
+    }
     const pending = holdSearchResponses();
+    await renderRoute(ShortTimeoutSearch, "/search?q=film&type=movie");
+    await act(async () => pending[0].finish("TV show", { type_name: "电视剧" }));
+    expect(container.querySelector('[aria-label="正在搜索影片"]')).not.toBeNull();
+    expect(container.textContent).toContain("正在搜索…");
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    });
+    expect(container.textContent).not.toContain("正在搜索…");
+    expect(container.querySelector('[aria-label="正在搜索影片"]')).toBeNull();
+    expect(container.textContent).toContain("当前分类暂无匹配影片，试试其他类型或视频源。");
+    expect(container.textContent).not.toContain("搜索失败，请重试");
+    expect(pending[1].signal.aborted).toBe(true);
+    expect(visibleSearchCards()).toHaveLength(0);
+  });
+
+  test("discards late search responses after the keyword changes", async () => {    const pending = holdSearchResponses();
     await renderRoute(SearchContent, "/search?q=film");
     await act(async () => pending[0].finish("Old first"));
     expect(visibleSearchCards()[0].textContent).toBe("Old first");
@@ -261,6 +344,96 @@ describe("real React Activity route retention", () => {
       pending[2].finish("New result");
     });
     expect(visibleSearchCards().map((card) => card.textContent)).toEqual(["New result"]);
+  });
+
+  test("entering search from playback with a new ?q= searches the new keyword instead of reusing retained results", async () => {
+    const pending = holdSearchResponses();
+    await renderRoute(SearchContent, "/search?q=old");
+    await act(async () => pending[0].finish("Old result"));
+    expect(visibleSearchCards().map((card) => card.textContent)).toEqual(["Old result"]);
+
+    await renderRoute(SearchContent, "/play/7?source=two", true, { id: "7" });
+    const before = pending.length;
+    await renderRoute(SearchContent, "/search?q=new%20title");
+    expect(container.querySelector('input[type="search"]').value).toBe("new title");
+    expect(pending.slice(before).map((item) => item.query)).toEqual(["new title", "new title"]);
+    expect(visibleSearchCards()).toHaveLength(0);
+
+    await act(async () => {
+      pending[before].finish("New result one");
+      pending[before + 1].finish("New result two");
+    });
+    expect(visibleSearchCards().map((card) => card.textContent)).toEqual(["New result one", "New result two"]);
+  });
+
+  test("shows the exact no-result copy and keeps the searched keyword", async () => {
+    const pending = holdSearchResponses();
+    await renderRoute(SearchContent, "/search?q=missing");
+    expect(container.textContent).toContain("正在搜索…");
+    await act(async () => {
+      pending[0].finish("", { list: [] });
+      pending[1].finish("", { list: [] });
+    });
+    expect(container.textContent).toContain("未找到相关影片，试试其他关键词");
+    expect(container.querySelector('input[type="search"]').value).toBe("missing");
+    expect(container.textContent).not.toContain("搜索失败，请重试");
+  });
+
+  test("shows the exact failure copy and retries with the same keyword", async () => {
+    const pending = holdSearchResponses();
+    await renderRoute(SearchContent, "/search?q=retry-me");
+    await act(async () => {
+      pending[0].finish("", { status: 500 });
+      pending[1].finish("", { status: 500 });
+    });
+    expect(container.textContent).toContain("搜索失败，请重试");
+    const retryButton = [...container.querySelectorAll("button")].find((btn) => btn.textContent.trim() === "重试");
+    expect(retryButton).toBeDefined();
+
+    const before = pending.length;
+    await act(async () => {
+      retryButton.click();
+    });
+    expect(pending.slice(before).map((item) => item.query)).toEqual(["retry-me", "retry-me"]);
+    await act(async () => {
+      pending[before].finish("Retried result one");
+      pending[before + 1].finish("Retried result two");
+    });
+    expect(visibleSearchCards().map((card) => card.textContent)).toEqual(["Retried result one", "Retried result two"]);
+    expect(container.textContent).not.toContain("搜索失败，请重试");
+  });
+
+  test("keeps streamed results when a later source fails", async () => {
+    const pending = holdSearchResponses();
+    await renderRoute(SearchContent, "/search?q=film");
+    await act(async () => pending[0].finish("Available film"));
+    const [firstCard] = visibleSearchCards();
+    expect(firstCard.textContent).toBe("Available film");
+
+    await act(async () => pending[1].finish("", { status: 500 }));
+    expect(visibleSearchCards()[0]).toBe(firstCard);
+    expect(visibleSearchCards().map((card) => card.textContent)).toEqual(["Available film"]);
+    expect(container.textContent).not.toContain("搜索失败，请重试");
+  });
+
+  test("falls back to failure after the aggregate timeout without results and aborts pending sources", async () => {
+    function ShortTimeoutSearch() {
+      return <SearchContent searchTimeoutMs={30} />;
+    }
+    const pending = holdSearchResponses();
+    await renderRoute(ShortTimeoutSearch, "/search?q=slow");
+    expect(container.textContent).toContain("正在搜索…");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    });
+    expect(container.textContent).toContain("搜索失败，请重试");
+    expect(pending.every((item) => item.signal.aborted)).toBe(true);
+    const retryButton = [...container.querySelectorAll("button")].find((btn) => btn.textContent.trim() === "重试");
+    expect(retryButton).toBeDefined();
+
+    await act(async () => pending.forEach((item) => item.finish("Late result")));
+    expect(container.textContent).toContain("搜索失败，请重试");
+    expect(visibleSearchCards()).toHaveLength(0);
   });
 
   test("returning from playback keeps partial result DOM and resumes unfinished sources", async () => {

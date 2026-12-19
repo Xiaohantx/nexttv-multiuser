@@ -9,7 +9,8 @@ import { useVideoData } from "@/hooks/useVideoData";
 import { VideoPlayer } from "@/components/VideoPlayer";
 import { FavoriteButton } from "@/components/FavoriteButton";
 import { EpisodeList } from "@/components/EpisodeList";
-import { LoadingSpinner } from "@/components/PlayerPageLoading";
+import { useSettingsStore } from "@/store/useSettingsStore";
+import { getPlaybackRecoveryActions } from "@/lib/playRecovery";
 import {
   MaterialSymbolsHomeOutlineRounded,
   MaterialSymbolsMovieOutlineRounded,
@@ -26,9 +27,78 @@ const DanmakuSearchModal = dynamic(
 
 export default function PlayerPage() {
   return (
-    <Suspense fallback={<LoadingSpinner />}>
+    <Suspense fallback={<PlayLoadingState />}>
       <PlayerContent />
     </Suspense>
+  );
+}
+
+function PlayLoadingState() {
+  return (
+    <div className="w-full max-w-[1440px] mx-auto pt-4 sm:pt-6 space-y-4 sm:space-y-5" aria-busy="true">
+      <p role="status" className="flex min-h-11 items-center gap-2 text-sm text-muted">
+        <span aria-hidden="true" className="size-2 animate-pulse rounded-full bg-primary" />
+        正在加载播放信息…
+      </p>
+      <div aria-hidden="true" className="watch-layout">
+        <div className="watch-card">
+          <div className="watch-screen skeleton-dark" />
+          <div className="watch-meta p-5 space-y-3">
+            <div className="h-5 w-2/5 rounded-md skeleton-dark" />
+            <div className="h-3 w-1/3 rounded-md skeleton-dark" />
+            <div className="flex gap-2 pt-1">
+              <div className="h-11 w-20 rounded-lg skeleton-dark" />
+              <div className="h-11 w-20 rounded-lg skeleton-dark" />
+            </div>
+          </div>
+        </div>
+        <div className="watch-sidebar hidden lg:block">
+          <div className="episode-panel rounded-2xl bg-surface-light p-4">
+            <div className="h-5 w-16 rounded-md skeleton" />
+            <div className="h-3 w-24 mt-3 rounded-md skeleton" />
+            <div className="mt-6 grid grid-cols-5 gap-2">
+              {Array.from({ length: 25 }).map((_, index) => <div key={index} className="h-11 rounded-lg skeleton" />)}
+            </div>
+          </div>
+        </div>
+      </div>
+      <div aria-hidden="true" className="pt-4 flex gap-5">
+        <div className="w-24 aspect-2/3 shrink-0 rounded-xl skeleton" />
+        <div className="flex-1 space-y-3 py-1">
+          <div className="h-5 w-24 rounded-md skeleton" />
+          <div className="h-3 w-full rounded-md skeleton" />
+          <div className="h-3 w-4/5 rounded-md skeleton" />
+          <div className="h-3 w-3/5 rounded-md skeleton" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function PlaybackFailureView({ title, enabledSourceCount, onRetry }) {
+  const actions = getPlaybackRecoveryActions({ title, enabledSourceCount });
+  const displayTitle = typeof title === "string" ? title.trim() : "";
+  return (
+    <div className="w-full max-w-[1440px] mx-auto pt-4 sm:pt-6 space-y-4 sm:space-y-5 page-enter">
+      {displayTitle && (
+        <header className="min-w-0">
+          <h1 className="text-xl sm:text-2xl leading-snug font-semibold text-ink break-words [overflow-wrap:anywhere]">{displayTitle}</h1>
+        </header>
+      )}
+      <div role="alert" className="empty-state surface-panel w-full">
+        <div aria-hidden="true" className="flex size-12 items-center justify-center rounded-xl bg-primary-soft text-primary-dark">
+          <MaterialSymbolsMovieOutlineRounded className="text-2xl" />
+        </div>
+        <h2 className="font-display text-xl font-semibold text-ink">播放失败，请重试</h2>
+        <div className="mt-2 flex flex-wrap items-center justify-center gap-2 sm:gap-3">
+          <button type="button" className="ui-button ui-button-primary btn-press" onClick={onRetry}>重试</button>
+          {actions.map((action) => (
+            <Link key={action.key} href={action.href} className="ui-button">{action.label}</Link>
+          ))}
+          <Link href="/" className="ui-button">返回首页</Link>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -40,8 +110,14 @@ function PlayerContent() {
   const [episodesCollapsed, setEpisodesCollapsed] = useState(false);
   const [showDanmakuModal, setShowDanmakuModal] = useState(false);
   const [descExpanded, setDescExpanded] = useState(false);
+  const [playbackErrorKey, setPlaybackErrorKey] = useState(null);
+  const [playerRetryKey, setPlayerRetryKey] = useState(0);
   const loadManualDanmakuRef = useRef(null);
-  const { videoDetail, doubanActors, loading, error } = useVideoData(id, source, setCurrentEpisodeIndex);
+  const { videoDetail, doubanActors, loading, error, retry } = useVideoData(id, source, setCurrentEpisodeIndex);
+  const videoSources = useSettingsStore((state) => state.videoSources);
+  const enabledSourceCount = videoSources.filter((item) => item.enabled).length;
+  const playbackKey = `${id}::${source}`;
+  const playbackFailed = playbackErrorKey === playbackKey;
 
   useLayoutEffect(() => () => setShowDanmakuModal(false), []);
 
@@ -53,35 +129,60 @@ function PlayerContent() {
     setShowDanmakuModal(false);
   }, []);
 
+  const handlePlaybackError = useCallback(() => {
+    setPlaybackErrorKey(`${id}::${source}`);
+  }, [id, source]);
+
+  const handleRetry = useCallback(() => {
+    setPlaybackErrorKey(null);
+    setPlayerRetryKey((key) => key + 1);
+    retry();
+  }, [retry]);
+
   if (error) {
-    const message = {
-      "Missing necessary parameters": "播放信息不完整，请从搜索结果重新打开影片。",
-      "Video source not found": "这个视频源已不存在，请选择其他视频源。",
-      "Failed to load data": "未能获取影片信息，请重新搜索或检查视频源。",
-    }[error] || "暂时无法获取影片信息，请稍后重试。";
-    return (
-      <div className="w-full max-w-[1440px] flex min-h-[60dvh] items-center justify-center py-8">
-        <div role="alert" className="empty-state w-full max-w-md">
-          <div aria-hidden="true" className="mx-auto mb-4 flex size-12 items-center justify-center rounded-xl bg-primary-soft text-primary-dark">
-            <MaterialSymbolsMovieOutlineRounded className="text-2xl" />
-          </div>
-          <h1 className="text-xl font-semibold text-ink">暂时无法加载影片</h1>
-          <p className="text-sm leading-7 text-muted break-words">{message}</p>
-          <div className="mt-6 flex justify-center gap-3">
-            <Link href="/" className="ui-button">返回首页</Link>
-            <Link href="/search" className="ui-button ui-button-primary">重新搜索</Link>
-          </div>
-        </div>
-      </div>
-    );
+    return <PlaybackFailureView title={videoDetail?.title} enabledSourceCount={enabledSourceCount} onRetry={handleRetry} />;
   }
 
-  if (loading || !videoDetail) return <LoadingSpinner />;
+  if (loading || !videoDetail) return <PlayLoadingState />;
+
+  if (playbackFailed) {
+    return <PlaybackFailureView title={videoDetail.title} enabledSourceCount={enabledSourceCount} onRetry={handleRetry} />;
+  }
 
   const episodeCount = videoDetail.episodes?.length || 0;
   const episodeTitle = episodeCount === 0 ? "暂无可播放集数" : videoDetail.episodes_titles?.[currentEpisodeIndex] || (episodeCount === 1 ? "正片" : `第 ${currentEpisodeIndex + 1} 集`);
   const typeName = videoDetail.type_name || ({ movie: "电影", tv: "电视剧", short: "短剧" }[videoDetail.type] || "影片");
+  const sourceName = videoDetail.source_name || source || "未知来源";
   const actors = doubanActors.length > 0 ? doubanActors : (videoDetail.actors || []);
+
+  if (episodeCount === 0) {
+    return (
+      <div className="w-full max-w-[1440px] mx-auto pt-4 sm:pt-6 space-y-4 sm:space-y-5 page-enter">
+        <nav aria-label="当前位置" className="flex min-h-11 items-center gap-2 text-xs sm:text-sm text-muted min-w-0">
+          <Link href="/" className="flex min-h-11 items-center gap-1 hover:text-primary-dark transition-colors shrink-0">
+            <MaterialSymbolsHomeOutlineRounded className="text-lg" aria-hidden="true" /> 首页
+          </Link>
+          <MaterialSymbolsChevronRightRounded className="text-base shrink-0 text-muted/60" aria-hidden="true" />
+          <span className="shrink-0">{typeName}</span>
+          <MaterialSymbolsChevronRightRounded className="text-base shrink-0 text-muted/60" aria-hidden="true" />
+          <span aria-current="page" className="truncate text-ink">{videoDetail.title}</span>
+        </nav>
+        <header className="min-w-0">
+          <h1 className="text-xl sm:text-2xl leading-snug font-semibold text-ink break-words [overflow-wrap:anywhere]">{videoDetail.title}</h1>
+        </header>
+        <section role="status" className="empty-state surface-panel w-full">
+          <div aria-hidden="true" className="flex size-12 items-center justify-center rounded-xl bg-primary-soft text-primary-dark">
+            <MaterialSymbolsMovieOutlineRounded className="text-2xl" />
+          </div>
+          <h2 className="font-display text-xl font-semibold text-ink">暂无可播放集数</h2>
+          <div className="mt-2 flex flex-wrap items-center justify-center gap-2 sm:gap-3">
+            <Link href="/search" className="ui-button ui-button-primary">返回搜索结果</Link>
+            <Link href="/" className="ui-button">返回首页</Link>
+          </div>
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div className="w-full max-w-[1440px] mx-auto pt-4 sm:pt-6 space-y-4 sm:space-y-5 page-enter">
@@ -95,29 +196,33 @@ function PlayerContent() {
         <span aria-current="page" className="truncate text-ink">{videoDetail.title}</span>
       </nav>
 
+      <header className="min-w-0">
+        <h1 className="text-xl sm:text-2xl leading-snug font-semibold text-ink break-words [overflow-wrap:anywhere]">{videoDetail.title}</h1>
+      </header>
+
       <div className="watch-layout" data-theater={episodesCollapsed || episodeCount === 0}>
         <section aria-label="视频播放" className="watch-card">
           <div className="watch-screen">
             <VideoPlayer
-              key={id}
+              key={`${id}-${playerRetryKey}`}
               videoDetail={videoDetail}
               currentEpisodeIndex={currentEpisodeIndex}
               setCurrentEpisodeIndex={setCurrentEpisodeIndex}
               loadManualDanmakuRef={loadManualDanmakuRef}
+              onPlaybackError={handlePlaybackError}
             />
           </div>
 
           <div className="watch-meta px-4 py-4 sm:px-5 sm:py-5 flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
             <div className="min-w-0">
-              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <h1 className="text-lg sm:text-[22px] leading-snug font-semibold text-ink break-words">{videoDetail.title}</h1>
-                <span className="text-sm text-[var(--color-primary)] font-medium">{episodeTitle}</span>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                <span className="text-sm sm:text-base font-semibold text-ink break-words">当前集：{episodeTitle}</span>
+                <span className="inline-flex min-h-7 max-w-full items-center rounded-md bg-surface-active px-2 py-0.5 text-xs text-muted break-words" aria-label={`当前来源：${sourceName}`} title={sourceName}>来源：{sourceName}</span>
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
                 {videoDetail.year && videoDetail.year !== "unknown" && <span>{videoDetail.year}</span>}
                 <span>{typeName}</span>
                 {episodeCount > 1 && <span>共 {episodeCount} 集</span>}
-                <span className="rounded-md bg-surface-active px-2 py-0.5">{videoDetail.source_name || source}</span>
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2 shrink-0">

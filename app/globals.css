@@ -12,12 +12,12 @@
 }
 
 @theme {
-  --color-primary: #edbb4d;
-  --color-primary-dark: #876019;
+  --color-primary: #edba4d;
+  --color-primary-dark: #87611a;
   --color-primary-hover: #e4ae39;
   --color-primary-soft: #fcf1d6;
-  --color-background-light: #f5f4f0;
-  --color-surface-light: #fffefa;
+  --color-background-light: #f5f5f0;
+  --color-surface-light: #fffffa;
   --color-surface-active: #efeee8;
   --color-ink: #292b2e;
   --color-muted: #686b70;

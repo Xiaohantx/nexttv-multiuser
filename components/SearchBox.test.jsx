@@ -178,6 +178,83 @@ describe("SearchBox history & SearchContent default source", () => {
     expect(searchHistoryStore.getState().searchHistory).not.toContain("狂飙");
   });
 
+  test("blank or whitespace-only submit shows alert near input and blocks navigation until input becomes non-empty", async () => {
+    const push = mock(() => {});
+    const testRouter = { ...router, push };
+    await act(async () => {
+      root.render(
+        <AppRouterContext.Provider value={testRouter}>
+          <MotionProvider>
+            <SearchBox />
+          </MotionProvider>
+        </AppRouterContext.Provider>,
+      );
+    });
+
+    const form = container.querySelector('form[role="search"]');
+    const input = container.querySelector('input[type="search"]');
+    const setInputValue = (value) => {
+      const setter = Object.getOwnPropertyDescriptor(testWindow.HTMLInputElement.prototype, "value").set;
+      setter.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+
+    await act(async () => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    const alert = container.querySelector('[role="alert"]');
+    expect(alert?.textContent).toBe("请输入影片名称");
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(input.getAttribute("aria-describedby")).toBe(alert.id);
+    expect(push).not.toHaveBeenCalled();
+
+    await act(async () => setInputValue("   "));
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe("请输入影片名称");
+    await act(async () => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(push).not.toHaveBeenCalled();
+
+    await act(async () => setInputValue(" 星际穿越 "));
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(input.getAttribute("aria-invalid")).toBeNull();
+    await act(async () => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(push.mock.calls[0][0]).toBe(`/search?q=${encodeURIComponent("星际穿越")}`);
+  });
+
+  test("compact search alert uses absolute overlay positioning instead of pushing the navbar layout", async () => {
+    await act(async () => {
+      root.render(
+        <AppRouterContext.Provider value={router}>
+          <MotionProvider>
+            <SearchBox compact />
+          </MotionProvider>
+        </AppRouterContext.Provider>,
+      );
+    });
+
+    const form = container.querySelector('form[role="search"]');
+    const alertBefore = container.querySelector('[role="alert"]');
+    expect(alertBefore).toBeNull();
+    const containerElement = form.parentElement;
+    expect(containerElement.classList.contains("relative")).toBe(true);
+
+    await act(async () => {
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    const alert = container.querySelector('[role="alert"]');
+    expect(alert?.textContent).toBe("请输入影片名称");
+    expect(alert.classList.contains("absolute")).toBe(true);
+    expect(alert.classList.contains("top-full")).toBe(true);
+    expect(alert.classList.contains("left-0")).toBe(true);
+    expect(alert.classList.contains("z-[60]")).toBe(true);
+    expect(alert.parentElement).toBe(containerElement);
+    expect(form.contains(alert)).toBe(false);
+  });
+
   test("SearchContent defaults to all sources when URL has no source parameter", async () => {
     const location = new URL("/search?q=film", "https://nexttv.test");
     await act(async () => {

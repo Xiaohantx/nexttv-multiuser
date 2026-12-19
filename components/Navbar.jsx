@@ -127,15 +127,15 @@ export function Navbar() {
   return (
     <>
       <div className="sticky top-0 z-50 w-full border-b border-line bg-background-light/95 backdrop-blur-md pt-[env(safe-area-inset-top)]">
-        <header className="relative max-w-[1504px] mx-auto flex h-16 items-center justify-between gap-3 px-4 sm:px-6 xl:px-8">
+        <header className="relative max-w-[1504px] mx-auto flex h-16 min-w-0 items-center justify-between gap-2 sm:gap-3 px-4 sm:px-6 xl:px-8">
           <Link
             href="/"
             onClick={() => setOpenPanel(null)}
             aria-label={siteConfig?.siteName || "NextTV 首页"}
-            className="flex items-center gap-2 select-none shrink-0 rounded-lg min-h-11"
+            className="flex min-w-0 items-center gap-2 select-none shrink rounded-lg min-h-11"
           >
-            <Image src="/logo.png" alt="" loading="eager" width={24} height={28} className="h-7 w-auto object-contain" />
-            <span className="text-[20px] font-bold leading-none tracking-tight text-ink">
+            <Image src="/logo.png" alt="" loading="eager" width={24} height={28} className="h-7 w-auto shrink-0 object-contain" />
+            <span className="min-w-0 truncate text-[20px] font-bold leading-none tracking-tight text-ink">
               {siteConfig?.siteName && siteConfig.siteName !== "NextTV - 影视无限" ? (
                 siteConfig.siteName
               ) : (
@@ -146,18 +146,18 @@ export function Navbar() {
             </span>
           </Link>
 
-          <nav aria-label="内容导航" className="hidden md:flex items-center gap-1 mr-auto ml-2">
-            <Link href="/" onClick={() => setOpenPanel(null)} aria-current={pathname === "/" ? "page" : undefined} className={`flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors ${pathname === "/" ? "bg-primary-soft text-primary-dark" : "text-muted hover:bg-surface-active hover:text-ink"}`}>
-              <MaterialSymbolsHomeOutlineRounded className="text-xl" aria-hidden="true" />
-              发现
+          <nav aria-label="内容导航" className="hidden md:flex items-center gap-1 mr-auto ml-2 min-w-0">
+            <Link href="/" onClick={() => setOpenPanel(null)} aria-label="发现" title="发现" aria-current={pathname === "/" ? "page" : undefined} className={`flex min-h-11 items-center gap-1.5 rounded-lg px-2 xl:px-3 text-sm font-medium transition-colors ${pathname === "/" ? "bg-primary-soft text-primary-dark" : "text-muted hover:bg-surface-active hover:text-ink"}`}>
+              <MaterialSymbolsHomeOutlineRounded className="text-xl shrink-0" aria-hidden="true" />
+              <span className="hidden xl:inline">发现</span>
             </Link>
-            <Link href="/source-browse" onClick={() => setOpenPanel(null)} aria-current={pathname === "/source-browse" ? "page" : undefined} className={`flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors ${pathname === "/source-browse" ? "bg-primary-soft text-primary-dark" : "text-muted hover:bg-surface-active hover:text-ink"}`}>
-              <MaterialSymbolsGridViewOutlineRounded className="text-xl" aria-hidden="true" />
-              源浏览
+            <Link href="/source-browse" onClick={() => setOpenPanel(null)} aria-label="源浏览" title="源浏览" aria-current={pathname === "/source-browse" ? "page" : undefined} className={`flex min-h-11 items-center gap-1.5 rounded-lg px-2 xl:px-3 text-sm font-medium transition-colors ${pathname === "/source-browse" ? "bg-primary-soft text-primary-dark" : "text-muted hover:bg-surface-active hover:text-ink"}`}>
+              <MaterialSymbolsGridViewOutlineRounded className="text-xl shrink-0" aria-hidden="true" />
+              <span className="hidden xl:inline">源浏览</span>
             </Link>
-            <Link href="/direct-input" onClick={() => setOpenPanel(null)} aria-current={pathname === "/direct-input" || pathname === "/direct" ? "page" : undefined} className={`flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors ${pathname === "/direct-input" || pathname === "/direct" ? "bg-primary-soft text-primary-dark" : "text-muted hover:bg-surface-active hover:text-ink"}`}>
-              <MaterialSymbolsDirectionsAltOutlineRounded className="text-xl" aria-hidden="true" />
-              直链播放
+            <Link href="/direct-input" onClick={() => setOpenPanel(null)} aria-label="直链播放" title="直链播放" aria-current={pathname === "/direct-input" || pathname === "/direct" ? "page" : undefined} className={`flex min-h-11 items-center gap-1.5 rounded-lg px-2 xl:px-3 text-sm font-medium transition-colors ${pathname === "/direct-input" || pathname === "/direct" ? "bg-primary-soft text-primary-dark" : "text-muted hover:bg-surface-active hover:text-ink"}`}>
+              <MaterialSymbolsDirectionsAltOutlineRounded className="text-xl shrink-0" aria-hidden="true" />
+              <span className="hidden xl:inline">直链播放</span>
             </Link>
           </nav>
 
@@ -235,7 +235,7 @@ export function Navbar() {
               aria-label="设置"
               title="设置"
               aria-current={pathname === "/settings" ? "page" : undefined}
-              className={`ui-button ui-icon-button hidden md:flex border-transparent bg-transparent text-muted btn-press ${pathname === "/settings" ? "bg-primary-soft text-primary-dark" : ""}`}
+              className={`ui-button ui-icon-button hidden lg:flex border-transparent bg-transparent text-muted btn-press ${pathname === "/settings" ? "bg-primary-soft text-primary-dark" : ""}`}
             >
               <MaterialSymbolsSettingsOutlineRounded className="text-xl" aria-hidden="true" />
             </Link>
@@ -249,7 +249,7 @@ export function Navbar() {
               rel="noopener noreferrer"
               aria-label="客户端下载"
               title="下载 Selene 客户端"
-              className="hidden md:flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted hover:bg-surface-active hover:text-ink transition-colors btn-press"
+              className="hidden md:flex min-h-11 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-muted hover:bg-surface-active hover:text-ink transition-colors btn-press"
             >
               <MaterialSymbolsDownload2Outline aria-hidden="true" className="text-lg" />
               <span className="hidden lg:inline">客户端下载</span>
