@@ -669,13 +669,18 @@ export default function AdminUsagePage() {
                 <span className="text-sm font-normal text-muted">MiB</span>
               </div>
               <div className="mt-1 text-[11px] text-muted">
-                限额 {formatNumber(limitMemoryMib, 0)} MiB
+                限额{" "}
+                {limitMemoryMib === null
+                  ? "未设置"
+                  : `${formatNumber(limitMemoryMib, 0)} MiB`}
                 {memoryLimitPct !== null
                   ? ` · 占限额 ${formatNumber(memoryLimitPct, 1)}%`
                   : ""}
-                {summary.limitCpus !== null && summary.limitCpus !== undefined
-                  ? ` · CPU 限额 ${formatNumber(summary.limitCpus, 2)}`
-                  : ""}
+                {" · "}CPU 限额{" "}
+                {summary.limitCpus === null ||
+                summary.limitCpus === undefined
+                  ? "未设置"
+                  : formatNumber(summary.limitCpus, 2)}
               </div>
             </div>
             <div className="rounded-xl bg-surface-light p-4">
@@ -694,7 +699,9 @@ export default function AdminUsagePage() {
             <section className="rounded-xl bg-surface-light p-4 sm:p-5">
               <h2 className="text-base font-semibold">缺口检测</h2>
               <p className="mt-0.5 text-xs text-muted">
-                按 effectiveHours/requestedHours（超过 24 小时会钳制为 24）与粒度推导理论桶数；缺失桶不插值、不补零。
+                只统计首末实际样本之间相邻样本的缺口；首尾未返回样本的原因无法从 Usage
+                接口判定；不补零、不插值。窗口理论上限仅按
+                effectiveHours/requestedHours（超过 24 小时钳制为 24）与粒度推算，仅供参考，不参与缺口计算。
               </p>
               <div className="mt-3 space-y-2">
                 {gaps.map((gap) => (
@@ -707,7 +714,12 @@ export default function AdminUsagePage() {
                         {gap.bucketSeconds} 秒粒度
                       </span>
                       <span className="text-muted">
-                        理论 {gap.theoreticalBuckets} 桶 · 实际 {gap.observedCount} 桶
+                        实际覆盖 {formatBucketTime(gap.spanStartTs)} 至{" "}
+                        {formatBucketTime(gap.spanEndTs)}
+                      </span>
+                      <span className="text-muted">
+                        区间内应有 {formatNumber(gap.expectedSpanBuckets, 0)} 桶 ·
+                        实际 {formatNumber(gap.observedCount, 0)} 桶
                       </span>
                       <span
                         className={
@@ -716,7 +728,11 @@ export default function AdminUsagePage() {
                             : "text-emerald-700"
                         }
                       >
-                        缺失 {gap.missingCount} 桶
+                        缺失 {formatNumber(gap.missingCount, 0)} 桶
+                      </span>
+                      <span className="text-muted">
+                        窗口理论上限（仅供参考）{" "}
+                        {formatNumber(gap.theoreticalWindowBuckets, 0)} 桶
                       </span>
                       {gap.missingTimestampsTruncated && (
                         <span className="text-muted">
@@ -724,6 +740,11 @@ export default function AdminUsagePage() {
                         </span>
                       )}
                     </div>
+                    {gap.uncoveredNotice && (
+                      <p className="mt-1 text-[11px] text-muted">
+                        {gap.uncoveredNotice}
+                      </p>
+                    )}
                     {gap.missingCount > 0 && (
                       <div className="mt-2 flex flex-wrap gap-1.5">
                         {gap.missingTimestamps.slice(0, 12).map((ts) => (
@@ -911,14 +932,19 @@ export default function AdminUsagePage() {
                         </td>
                         <td className="py-2.5 pr-4 text-xs text-muted">
                           <div>
-                            {formatNumber(
-                              sample.limitMemoryBytes / (1024 * 1024),
-                              0,
-                            )}{" "}
-                            MiB
+                            {sample.limitMemoryBytes === null ||
+                            sample.limitMemoryBytes === undefined
+                              ? "未设置"
+                              : `${formatNumber(
+                                  sample.limitMemoryBytes / (1024 * 1024),
+                                  0,
+                                )} MiB`}
                           </div>
                           <div className="text-[11px]">
-                            {formatNumber(sample.limitCpus, 2)} CPUs
+                            {sample.limitCpus === null ||
+                            sample.limitCpus === undefined
+                              ? "未设置"
+                              : `${formatNumber(sample.limitCpus, 2)} CPUs`}
                           </div>
                         </td>
                         <td className="py-2.5 font-mono text-[11px] text-muted">

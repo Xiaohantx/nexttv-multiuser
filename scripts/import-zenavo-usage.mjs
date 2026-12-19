@@ -24,6 +24,12 @@ Options:
   --backup-to <path>    Create a VACUUM INTO backup before importing (import mode only).
   --help                Show this help.
 
+Reconciliation notes:
+  Reconcile performs a 1:1 equality check of this single snapshot against ALL
+  database samples for the same project/service (per bucket_seconds).
+  Importing snapshots for different time windows in the future will require
+  extending reconciliation with an incremental mode.
+
 Exit codes:
   0  success and reconciliation has no unexplained differences
   1  database/runtime error
