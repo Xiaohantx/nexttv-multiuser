@@ -29,6 +29,7 @@ const Modal = ({ isOpen, onClose, title, children }) => {
     <AnimatedDialog
       isOpen={isOpen}
       onClose={onClose}
+      closeOnBackdrop={false}
       labelledBy={titleId}
       overlayClassName="fixed inset-0 z-[60] flex items-end justify-center bg-ink/40 px-2 pt-4 backdrop-blur-sm sm:items-center sm:p-4"
       className="flex max-h-[calc(100dvh-1rem)] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-surface-light text-ink shadow-soft sm:max-h-[90dvh] sm:rounded-2xl"
@@ -154,6 +155,8 @@ export default function AdminPage() {
 
   useEffect(() => {
     if (!hydrated || !isAdminRole(user?.role)) return;
+    // 管理数据需在客户端水合后异步拉取，加载态在请求前后切换
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadAdminData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, user?.role]);

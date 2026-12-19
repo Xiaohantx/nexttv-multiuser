@@ -151,6 +151,7 @@ const Modal = ({ isOpen, onClose, title, initialFocusSelector, children }) => {
     <AnimatedDialog
       isOpen={isOpen}
       onClose={onClose}
+      closeOnBackdrop={false}
       labelledBy={titleId}
       initialFocusSelector={initialFocusSelector}
       overlayClassName="fixed inset-0 z-[60] flex items-end justify-center bg-ink/40 px-2 pt-4 backdrop-blur-sm sm:items-center sm:p-4"
@@ -226,6 +227,8 @@ export default function Settings() {
 
   useEffect(() => {
     if (typeof window !== "undefined") {
+      // 客户端挂载后读取 origin，避免 SSR 水合不一致
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setServerOrigin(window.location.origin);
     }
   }, []);

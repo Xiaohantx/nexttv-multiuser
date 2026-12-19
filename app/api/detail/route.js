@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { unstable_cache } from "next/cache";
 import { requireAuth } from "@/lib/auth-server";
 import { getSiteConfig } from "@/lib/db";
+import { parseCmsResponse } from "@/lib/cmsResponse";
 import {
   buildMacCmsUrl,
   fetchMacCmsJson,
@@ -20,9 +21,9 @@ const getDetailData = unstable_cache(
       throw new Error(`HTTP error! Status: ${response.status}`);
     }
 
-    return await response.json();
+    return parseCmsResponse(await response.text());
   },
-  ["detail-api"],
+  ["detail-api-string-ids"],
   {
     revalidate: 3600,
     tags: ["detail"],
