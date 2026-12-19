@@ -155,9 +155,17 @@ function holdSearchResponses() {
       pending.push({
         query: apiUrl.searchParams.get("wd"), key: apiUrl.pathname.slice(1), signal,
         finish(title, options = {}) {
+          const { list, status, ...rest } = options;
+          if (status && status >= 400) {
+            resolve(new Response(JSON.stringify({ error: "failed" }), {
+              status,
+              headers: { "Content-Type": "application/json" },
+            }));
+            return;
+          }
           resolve(Response.json({
             ...fixture,
-            list: [{ ...fixture.list[0], vod_name: title, ...options }],
+            ...(Array.isArray(list) ? { list } : { list: [{ ...fixture.list[0], vod_name: title, ...rest }] }),
           }));
         },
       });
@@ -301,8 +309,28 @@ describe("real React Activity route retention", () => {
     expect(visibleSearchCards().map((card) => card.textContent)).toEqual(["Matching film"]);
   });
 
-  test("discards late search responses after the keyword changes", async () => {
+  test("ends loading at aggregate timeout when only non-matching results returned and other sources hang", async () => {
+    function ShortTimeoutSearch() {
+      return <SearchContent searchTimeoutMs={30} />;
+    }
     const pending = holdSearchResponses();
+    await renderRoute(ShortTimeoutSearch, "/search?q=film&type=movie");
+    await act(async () => pending[0].finish("TV show", { type_name: "电视剧" }));
+    expect(container.querySelector('[aria-label="正在搜索影片"]')).not.toBeNull();
+    expect(container.textContent).toContain("正在搜索…");
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    });
+    expect(container.textContent).not.toContain("正在搜索…");
+    expect(container.querySelector('[aria-label="正在搜索影片"]')).toBeNull();
+    expect(container.textContent).toContain("当前分类暂无匹配影片，试试其他类型或视频源。");
+    expect(container.textContent).not.toContain("搜索失败，请重试");
+    expect(pending[1].signal.aborted).toBe(true);
+    expect(visibleSearchCards()).toHaveLength(0);
+  });
+
+  test("discards late search responses after the keyword changes", async () => {    const pending = holdSearchResponses();
     await renderRoute(SearchContent, "/search?q=film");
     await act(async () => pending[0].finish("Old first"));
     expect(visibleSearchCards()[0].textContent).toBe("Old first");
@@ -316,6 +344,96 @@ describe("real React Activity route retention", () => {
       pending[2].finish("New result");
     });
     expect(visibleSearchCards().map((card) => card.textContent)).toEqual(["New result"]);
+  });
+
+  test("entering search from playback with a new ?q= searches the new keyword instead of reusing retained results", async () => {
+    const pending = holdSearchResponses();
+    await renderRoute(SearchContent, "/search?q=old");
+    await act(async () => pending[0].finish("Old result"));
+    expect(visibleSearchCards().map((card) => card.textContent)).toEqual(["Old result"]);
+
+    await renderRoute(SearchContent, "/play/7?source=two", true, { id: "7" });
+    const before = pending.length;
+    await renderRoute(SearchContent, "/search?q=new%20title");
+    expect(container.querySelector('input[type="search"]').value).toBe("new title");
+    expect(pending.slice(before).map((item) => item.query)).toEqual(["new title", "new title"]);
+    expect(visibleSearchCards()).toHaveLength(0);
+
+    await act(async () => {
+      pending[before].finish("New result one");
+      pending[before + 1].finish("New result two");
+    });
+    expect(visibleSearchCards().map((card) => card.textContent)).toEqual(["New result one", "New result two"]);
+  });
+
+  test("shows the exact no-result copy and keeps the searched keyword", async () => {
+    const pending = holdSearchResponses();
+    await renderRoute(SearchContent, "/search?q=missing");
+    expect(container.textContent).toContain("正在搜索…");
+    await act(async () => {
+      pending[0].finish("", { list: [] });
+      pending[1].finish("", { list: [] });
+    });
+    expect(container.textContent).toContain("未找到相关影片，试试其他关键词");
+    expect(container.querySelector('input[type="search"]').value).toBe("missing");
+    expect(container.textContent).not.toContain("搜索失败，请重试");
+  });
+
+  test("shows the exact failure copy and retries with the same keyword", async () => {
+    const pending = holdSearchResponses();
+    await renderRoute(SearchContent, "/search?q=retry-me");
+    await act(async () => {
+      pending[0].finish("", { status: 500 });
+      pending[1].finish("", { status: 500 });
+    });
+    expect(container.textContent).toContain("搜索失败，请重试");
+    const retryButton = [...container.querySelectorAll("button")].find((btn) => btn.textContent.trim() === "重试");
+    expect(retryButton).toBeDefined();
+
+    const before = pending.length;
+    await act(async () => {
+      retryButton.click();
+    });
+    expect(pending.slice(before).map((item) => item.query)).toEqual(["retry-me", "retry-me"]);
+    await act(async () => {
+      pending[before].finish("Retried result one");
+      pending[before + 1].finish("Retried result two");
+    });
+    expect(visibleSearchCards().map((card) => card.textContent)).toEqual(["Retried result one", "Retried result two"]);
+    expect(container.textContent).not.toContain("搜索失败，请重试");
+  });
+
+  test("keeps streamed results when a later source fails", async () => {
+    const pending = holdSearchResponses();
+    await renderRoute(SearchContent, "/search?q=film");
+    await act(async () => pending[0].finish("Available film"));
+    const [firstCard] = visibleSearchCards();
+    expect(firstCard.textContent).toBe("Available film");
+
+    await act(async () => pending[1].finish("", { status: 500 }));
+    expect(visibleSearchCards()[0]).toBe(firstCard);
+    expect(visibleSearchCards().map((card) => card.textContent)).toEqual(["Available film"]);
+    expect(container.textContent).not.toContain("搜索失败，请重试");
+  });
+
+  test("falls back to failure after the aggregate timeout without results and aborts pending sources", async () => {
+    function ShortTimeoutSearch() {
+      return <SearchContent searchTimeoutMs={30} />;
+    }
+    const pending = holdSearchResponses();
+    await renderRoute(ShortTimeoutSearch, "/search?q=slow");
+    expect(container.textContent).toContain("正在搜索…");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    });
+    expect(container.textContent).toContain("搜索失败，请重试");
+    expect(pending.every((item) => item.signal.aborted)).toBe(true);
+    const retryButton = [...container.querySelectorAll("button")].find((btn) => btn.textContent.trim() === "重试");
+    expect(retryButton).toBeDefined();
+
+    await act(async () => pending.forEach((item) => item.finish("Late result")));
+    expect(container.textContent).toContain("搜索失败，请重试");
+    expect(visibleSearchCards()).toHaveLength(0);
   });
 
   test("returning from playback keeps partial result DOM and resumes unfinished sources", async () => {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, useEffectEvent } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { MovieCard } from "@/components/MovieCard";
 import { SkeletonCard } from "@/components/SkeletonCard";
@@ -19,13 +19,23 @@ import {
   MaterialSymbolsSearchRounded,
 } from "@/components/icons";
 
-export default function SearchContent() {
-  const { searchParams } = useRetainedRoute();
+export const SEARCH_TIMEOUT_MS = 15000;
+const SEARCH_FAILED_MESSAGE = "搜索失败，请重试";
+const NO_RESULTS_MESSAGE = "未找到相关影片，试试其他关键词";
+
+export default function SearchContent({ searchTimeoutMs = SEARCH_TIMEOUT_MS }) {
+  const { pathname: retainedPathname, searchParams } = useRetainedRoute();
+  const globalPathname = usePathname();
+  const globalSearchParams = useSearchParams();
+  const isCurrentRoute = retainedPathname === globalPathname
+    && searchParams.toString() === globalSearchParams.toString();
   const router = useRouter();
   const query = searchParams.get("q") || "";
   const pageParam = Number(searchParams.get("page"));
   const [searchState, setSearchState] = useState(null);
   const searchRunRef = useRef(null);
+  const requestIdRef = useRef(0);
+  const activeControllerRef = useRef(null);
   const [retryCount, setRetryCount] = useState(0);
   const typeParam = searchParams.get("type");
   const fromShort = searchParams.get("from") === "short";
@@ -95,6 +105,16 @@ export default function SearchContent() {
   useEffect(() => {
     if (!canSearch) {
       searchRunRef.current = null;
+      activeControllerRef.current?.abort();
+      activeControllerRef.current = null;
+      return;
+    }
+    // A retained route can render once with its old snapshot before the layout
+    // effect syncs to a new URL. Wait for the sync so a new ?q= never resumes
+    // or searches with the stale keyword.
+    if (!isCurrentRoute) {
+      activeControllerRef.current?.abort();
+      activeControllerRef.current = null;
       return;
     }
 
@@ -115,9 +135,16 @@ export default function SearchContent() {
 
     const run = searchRunRef.current;
     if (run.done) return;
+
+    const requestId = ++requestIdRef.current;
+    activeControllerRef.current?.abort();
     const controller = new AbortController();
+    activeControllerRef.current = controller;
+    const isCurrent = () => requestId === requestIdRef.current && !controller.signal.aborted;
+    let timeoutId;
+
     const publish = () => {
-      if (controller.signal.aborted) return;
+      if (!isCurrent()) return;
       setSearchState({
         key: searchKey,
         results: run.results,
@@ -127,6 +154,26 @@ export default function SearchContent() {
         error: run.error,
       });
     };
+
+    const failRun = () => {
+      if (!isCurrent() || run.results.length > 0) return;
+      run.error = SEARCH_FAILED_MESSAGE;
+      run.done = true;
+      publish();
+      controller.abort();
+    };
+
+    timeoutId = setTimeout(() => {
+      if (!isCurrent() || run.done) return;
+      if (run.results.length > 0) {
+        run.done = true;
+        publish();
+        controller.abort();
+      } else {
+        failRun();
+      }
+    }, searchTimeoutMs);
+
     const { videoSources, preferShort } = getSearchOptions();
 
     async function performSearch() {
@@ -140,45 +187,56 @@ export default function SearchContent() {
           {
             preferShort,
             skipSourceKeys: run.sourceKeys,
-            onSourceResult({ sourceKey, results, pageCount, failed }) {
-              if (controller.signal.aborted) return;
+            onSourceResult({ sourceKey, results: sourceResults, pageCount, failed }) {
+              if (!isCurrent()) return;
               run.sourceKeys.add(sourceKey);
               if (failed) run.failures += 1;
               const count = Number(pageCount);
               if (Number.isSafeInteger(count) && count > run.pageCount) run.pageCount = count;
 
-              const fresh = results.filter((movie) => {
+              const fresh = sourceResults.filter((movie) => {
                 const key = `${movie.source}-${movie.id}`;
                 if (run.resultKeys.has(key)) return false;
                 run.resultKeys.add(key);
                 return true;
               });
-              if (fresh.length > 0) run.results = [...run.results, ...fresh];
+              if (fresh.length > 0) {
+                run.results = [...run.results, ...fresh];
+              }
               publish();
             },
           },
         );
-        if (controller.signal.aborted) return;
+        if (!isCurrent()) return;
         if (run.results.length === 0) {
           run.error = run.sourceKeys.size > 0 && run.sourceKeys.size === run.failures
-            ? "当前视频源暂时无法访问，请切换视频源或稍后重试。"
-            : "未找到匹配影片，可以切换视频源或换个关键词。";
+            ? SEARCH_FAILED_MESSAGE
+            : null;
         }
       } catch (err) {
-        if (controller.signal.aborted) return;
+        if (!isCurrent()) return;
         console.error("搜索错误:", err);
-        if (run.results.length === 0) run.error = "搜索失败，请稍后重试";
+        if (run.results.length === 0) run.error = SEARCH_FAILED_MESSAGE;
       } finally {
-        if (!controller.signal.aborted) {
+        if (timeoutId !== undefined) {
+          clearTimeout(timeoutId);
+          timeoutId = undefined;
+        }
+        if (isCurrent()) {
           run.done = true;
           publish();
         }
+        if (activeControllerRef.current === controller) activeControllerRef.current = null;
       }
     }
 
     void performSearch();
-    return () => controller.abort();
-  }, [canSearch, query, currentPage, sourceFilter, searchKey]);
+    return () => {
+      if (timeoutId !== undefined) clearTimeout(timeoutId);
+      controller.abort();
+      if (activeControllerRef.current === controller) activeControllerRef.current = null;
+    };
+  }, [canSearch, isCurrentRoute, query, currentPage, sourceFilter, searchKey, searchTimeoutMs]);
 
   // 根据媒体类型和视频源过滤结果
   const filteredResults = results.filter((result) => {
@@ -208,26 +266,45 @@ export default function SearchContent() {
     }
     if (isSearching && filteredResults.length === 0) {
       return (
-        <div aria-busy="true" aria-label="正在搜索影片" className="content-grid">
-          {Array.from({ length: 12 }).map((_, index) => (
-            <SkeletonCard key={index} />
-          ))}
+        <div className="flex flex-col gap-4">
+          <p role="status" className="flex min-h-11 items-center gap-2 text-sm text-muted">
+            <span aria-hidden="true" className="size-2 animate-pulse rounded-full bg-primary" />
+            正在搜索…
+          </p>
+          <div aria-busy="true" aria-label="正在搜索影片" className="content-grid">
+            {Array.from({ length: 12 }).map((_, index) => (
+              <SkeletonCard key={index} />
+            ))}
+          </div>
         </div>
       );
     }
 
-    if (error) {
+    if (error && results.length === 0) {
+      return (
+        <div role="alert" className="empty-state">
+          <div className="flex size-12 items-center justify-center rounded-xl bg-primary-soft text-primary-dark" aria-hidden="true"><MaterialSymbolsSearchRounded className="text-2xl" /></div>
+          <h2 className="font-display text-xl font-semibold text-ink">{SEARCH_FAILED_MESSAGE}</h2>
+          <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+            {sourceFilter !== "all" && enabledSources.length > 1 && (
+              <button type="button" onClick={() => handleSourceChange("all")} className="ui-button">在全部视频源中搜索</button>
+            )}
+            <button type="button" onClick={() => setRetryCount((count) => count + 1)} className="ui-button ui-button-primary">重试</button>
+          </div>
+        </div>
+      );
+    }
+
+    if (currentSearch?.done && results.length === 0) {
       return (
         <div role="status" className="empty-state">
           <div className="flex size-12 items-center justify-center rounded-xl bg-primary-soft text-primary-dark" aria-hidden="true"><MaterialSymbolsSearchRounded className="text-2xl" /></div>
-          <h2 className="font-display text-xl font-semibold text-ink">{error.startsWith("未找到") ? "没有找到匹配影片" : "搜索暂时不可用"}</h2>
-          <p className="text-sm text-muted leading-7">{error}</p>
-          <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
-            {sourceFilter !== "all" && enabledSources.length > 1 && (
+          <h2 className="font-display text-xl font-semibold text-ink">{NO_RESULTS_MESSAGE}</h2>
+          {sourceFilter !== "all" && enabledSources.length > 1 && (
+            <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
               <button type="button" onClick={() => handleSourceChange("all")} className="ui-button ui-button-primary">在全部视频源中搜索</button>
-            )}
-            <button type="button" onClick={() => setRetryCount((count) => count + 1)} className="ui-button">重新搜索</button>
-          </div>
+            </div>
+          )}
         </div>
       );
     }
@@ -309,7 +386,7 @@ export default function SearchContent() {
       </section>
 
       <section aria-label="搜索筛选" className="flex flex-col gap-2 xl:flex-row xl:items-center xl:gap-4">
-        <div className="self-start"><MediaTypeSwitch value={mediaType} onChange={setMediaType} includeAll /></div>
+        <div className="self-start max-w-full"><MediaTypeSwitch value={mediaType} onChange={setMediaType} includeAll /></div>
 
         {query && enabledSources.length > 0 && (
           <div className="flex min-w-0 flex-1 items-center gap-3">

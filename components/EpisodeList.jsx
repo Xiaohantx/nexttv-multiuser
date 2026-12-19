@@ -12,7 +12,14 @@ export function EpisodeList({ episodes, episodesTitles, currentEpisodeIndex, onE
   const pageSize = 35;
 
   if (!episodes || episodes.length === 0) {
-    return null;
+    return (
+      <section id="episode-panel" aria-labelledby="episode-heading" className="episode-panel rounded-2xl bg-surface-light">
+        <div className="p-4">
+          <h2 id="episode-heading" className="text-base font-semibold text-ink">选集</h2>
+          <p role="status" className="mt-2 text-sm text-muted">暂无可播放集数</p>
+        </div>
+      </section>
+    );
   }
 
   const displayEpisodes = episodes.map((_, index) => index);
@@ -94,7 +101,8 @@ export function EpisodeList({ episodes, episodesTitles, currentEpisodeIndex, onE
               transition={{ ...pressSpring, layout: snappySpring }}
               type="button"
               key={originalIndex}
-              className={`relative isolate min-h-11 min-w-0 px-1 rounded-lg border flex items-center justify-center gap-0.5 text-sm tabular-nums transition-colors cursor-pointer ${isCurrent ? "border-primary text-primary-dark font-semibold" : "bg-background-light/70 border-transparent text-muted hover:border-line hover:bg-surface-active hover:text-ink"}`}
+              data-current={isCurrent ? "true" : undefined}
+              className={`relative isolate min-h-11 min-w-0 px-1 rounded-lg border flex items-center justify-center gap-0.5 text-sm tabular-nums transition-colors cursor-pointer ${isCurrent ? "bg-primary-soft border-primary text-primary-dark font-semibold shadow-card" : "bg-background-light/70 border-transparent text-muted hover:border-line hover:bg-surface-active hover:text-ink"}`}
               onClick={() => onEpisodeClick(originalIndex)}
               title={episodeTitle}
               aria-label={episodeTitle}

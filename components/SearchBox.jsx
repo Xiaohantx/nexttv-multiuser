@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useLayoutEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useId } from "react";
 import * as m from "motion/react-m";
 import { pressSpring } from "@/lib/motion";
 import { useRouter } from "next/navigation";
@@ -12,7 +12,9 @@ export function SearchBox({ initialValue = "", onSearch, placeholder = "搜索�
   const router = useRouter();
   const [inputValue, setInputValue] = useState(initialValue);
   const [showHistory, setShowHistory] = useState(false);
+  const [validationError, setValidationError] = useState("");
   const searchContainerRef = useRef(null);
+  const errorId = useId();
 
   const searchHistory = useSearchHistoryStore((state) => state.searchHistory);
   const addToHistory = useSearchHistoryStore((state) => state.addToHistory);
@@ -39,16 +41,29 @@ export function SearchBox({ initialValue = "", onSearch, placeholder = "搜索�
 
   const handleSearch = (e) => {
     e.preventDefault();
-    if (inputValue && inputValue.trim()) {
-      const trimmedValue = inputValue.trim();
-      addToHistory(trimmedValue);
+    const trimmedValue = inputValue.trim();
+    if (!trimmedValue) {
+      setValidationError("请输入影片名称");
       setShowHistory(false);
+      return;
+    }
 
-      if (onSearch) {
-        onSearch(trimmedValue);
-      } else {
-        pushBrowseRoute(router, `/search?q=${encodeURIComponent(trimmedValue)}`);
-      }
+    setValidationError("");
+    addToHistory(trimmedValue);
+    setShowHistory(false);
+
+    if (onSearch) {
+      onSearch(trimmedValue);
+    } else {
+      pushBrowseRoute(router, `/search?q=${encodeURIComponent(trimmedValue)}`);
+    }
+  };
+
+  const handleInputChange = (e) => {
+    const nextValue = e.target.value;
+    setInputValue(nextValue);
+    if (nextValue.trim()) {
+      setValidationError("");
     }
   };
 
@@ -56,6 +71,7 @@ export function SearchBox({ initialValue = "", onSearch, placeholder = "搜索�
     const trimmed = String(item || "").trim();
     if (!trimmed) return;
     setInputValue(trimmed);
+    setValidationError("");
     setShowHistory(false);
     addToHistory(trimmed);
 
@@ -68,6 +84,7 @@ export function SearchBox({ initialValue = "", onSearch, placeholder = "搜索�
 
   const handleClearInput = () => {
     setInputValue("");
+    setValidationError("");
   };
 
   return (
@@ -76,7 +93,7 @@ export function SearchBox({ initialValue = "", onSearch, placeholder = "搜索�
       className="w-full relative z-40"
       onKeyDown={(e) => { if (e.key === "Escape") setShowHistory(false); }}
     >
-      <form role="search" aria-label={compact ? "导航搜索" : "影视搜索"} onSubmit={handleSearch} className="w-full relative flex items-center gap-1 rounded-xl border border-line bg-surface-light p-1 transition-[border-color,box-shadow] hover:border-[#d6d2c7] focus-within:border-primary-dark/50 focus-within:ring-3 focus-within:ring-primary/15">
+      <form role="search" aria-label={compact ? "导航搜索" : "影视搜索"} onSubmit={handleSearch} className={`w-full relative flex items-center gap-1 rounded-xl border bg-surface-light p-1 transition-[border-color,box-shadow] hover:border-[#d6d2c7] focus-within:border-primary-dark focus-within:ring-3 focus-within:ring-primary-dark/20 ${validationError ? "border-danger" : "border-line"}`}>
         <div className="absolute inset-y-0 left-3.5 flex items-center pointer-events-none text-muted">
           <MaterialSymbolsSearchRounded className="text-xl" aria-hidden="true" />
         </div>
@@ -86,9 +103,11 @@ export function SearchBox({ initialValue = "", onSearch, placeholder = "搜索�
           type="search"
           enterKeyHint="search"
           aria-label="搜索影视"
+          aria-invalid={validationError ? "true" : undefined}
+          aria-describedby={validationError ? errorId : undefined}
           autoComplete="off"
           value={inputValue}
-          onChange={(e) => setInputValue(e.target.value)}
+          onChange={handleInputChange}
           onClick={() => setShowHistory(true)}
           onFocus={() => setShowHistory(true)}
         />
@@ -101,6 +120,19 @@ export function SearchBox({ initialValue = "", onSearch, placeholder = "搜索�
           搜索
         </m.button>
       </form>
+      {validationError && (
+        <p
+          id={errorId}
+          role="alert"
+          className={
+            compact
+              ? "absolute top-full left-0 mt-1.5 z-[60] rounded-lg border border-danger/30 bg-surface-light px-2.5 py-1.5 text-xs font-medium text-danger shadow-lg whitespace-nowrap"
+              : "mt-1.5 px-1 text-xs font-medium text-danger"
+          }
+        >
+          {validationError}
+        </p>
+      )}
 
       {/* Search History Dropdown */}
       {showHistory && searchHistory.length > 0 && (

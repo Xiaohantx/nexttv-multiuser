@@ -29,6 +29,12 @@ RUN if [ -n "$EXTERNAL_CONSTANTS_URL" ]; then bun -e 'const url = process.env.EX
 
 RUN bun run build
 
+ARG NEXTTV_UPSTREAM_MODE=""
+ARG NEXTTV_UPSTREAM_REPO=""
+ARG NEXTTV_UPSTREAM_COMMIT=""
+ARG NEXTTV_UPSTREAM_TAG=""
+RUN bun scripts/build-upstream-baseline.mjs
+
 # Production image, copy all the files and run next
 FROM base AS runner
 WORKDIR /app
@@ -51,6 +57,7 @@ COPY --from=builder --chown=nextjs:nodejs /app/public ./public
 # https://nextjs.org/docs/advanced-features/output-file-tracing
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+COPY --from=builder --chown=nextjs:nodejs /app/.next/upstream-baseline.json ./.next/upstream-baseline.json
 COPY docker-entrypoint.sh /app/docker-entrypoint.sh
 RUN chmod +x /app/docker-entrypoint.sh
 
