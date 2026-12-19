@@ -119,4 +119,59 @@ describe("proxy public redirect URL", () => {
     expect(nonAdmin.status).toBe(307);
     expect(nonAdmin.headers.get("location")).toBe("https://video.mayday.cool/");
   });
+
+  test("enforces admin RBAC for /admin/usage page and /api/admin/usage API", async () => {
+    const userCookie = await createSeleneAuthCookieValue({
+      id: 2,
+      username: "alice",
+      role: "user",
+      token_version: 1,
+    });
+    const adminCookie = await createSeleneAuthCookieValue({
+      id: 3,
+      username: "subadmin",
+      role: "admin",
+      token_version: 1,
+    });
+    const ownerCookie = await createSeleneAuthCookieValue({
+      id: 1,
+      username: "owner",
+      role: "owner",
+      token_version: 1,
+    });
+
+    const unauthApi = await proxy(makeRequest("/api/admin/usage"));
+    expect(unauthApi.status).toBe(401);
+    expect((await unauthApi.json()).error).toContain("未登录");
+
+    const userApi = await proxy(
+      makeRequest("/api/admin/usage", { cookie: `auth=${userCookie}` }),
+    );
+    expect(userApi.status).toBe(403);
+    expect((await userApi.json()).error).toContain("管理员权限");
+
+    for (const cookie of [adminCookie, ownerCookie]) {
+      const apiRes = await proxy(
+        makeRequest("/api/admin/usage", { cookie: `auth=${cookie}` }),
+      );
+      expect(apiRes.status).toBe(200);
+
+      const pageRes = await proxy(
+        makeRequest("/admin/usage", { cookie: `auth=${cookie}` }),
+      );
+      expect(pageRes.status).toBe(200);
+    }
+
+    const unauthPage = await proxy(makeRequest("/admin/usage"));
+    expect(unauthPage.status).toBe(307);
+    expect(unauthPage.headers.get("location")).toBe(
+      "http://localhost:3000/login?error=unauthenticated",
+    );
+
+    const userPage = await proxy(
+      makeRequest("/admin/usage", { cookie: `auth=${userCookie}` }),
+    );
+    expect(userPage.status).toBe(307);
+    expect(userPage.headers.get("location")).toBe("http://localhost:3000/");
+  });
 });

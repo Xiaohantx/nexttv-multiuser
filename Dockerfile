@@ -48,6 +48,12 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 COPY --chown=nextjs:nodejs docker-entrypoint.sh /app/docker-entrypoint.sh
 RUN chmod +x /app/docker-entrypoint.sh
 
+# One-time Zenavo usage import CLI (runs as the existing non-root layout)
+RUN mkdir -p /app/scripts /app/lib && chown -R 1001:1001 /app/scripts /app/lib
+COPY --chown=1001:1001 scripts/import-zenavo-usage.mjs /app/scripts/import-zenavo-usage.mjs
+COPY --from=builder --chown=1001:1001 /app/lib/db.js /app/lib/roles.js /app/lib/constants.js /app/lib/zenavo-usage.js /app/lib/
+COPY --from=builder --chown=1001:1001 /app/jsconfig.json /app/jsconfig.json
+
 EXPOSE 3000
 
 ENTRYPOINT ["/app/docker-entrypoint.sh"]

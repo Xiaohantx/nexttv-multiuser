@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatedDialog } from "@/components/AnimatedDialog";
 import { Select } from "@/components/Select";
@@ -16,6 +17,7 @@ import {
   MaterialSymbolsDeleteOutlineRounded,
   MaterialSymbolsDownload2Outline,
   MaterialSymbolsEditSquareOutline,
+  MaterialSymbolsHistoryRounded,
   MaterialSymbolsSearchRounded,
   MaterialSymbolsUploadFileOutlineRounded,
 } from "@/components/icons";
@@ -452,18 +454,24 @@ export default function AdminPage() {
             统一配置全站数据源、网站参数与用户账户（当前管理员：{user?.username}）
           </p>
         </div>
-        {notice.text && (
-          <div
-            role="status"
-            className={`rounded-xl border px-3.5 py-2 text-xs font-medium ${
-              notice.type === "error"
-                ? "border-danger/30 bg-red-50 text-danger"
-                : "border-primary/40 bg-primary-soft text-primary-dark"
-            }`}
-          >
-            {notice.text}
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {notice.text && (
+            <div
+              role="status"
+              className={`rounded-xl border px-3.5 py-2 text-xs font-medium ${
+                notice.type === "error"
+                  ? "border-danger/30 bg-red-50 text-danger"
+                  : "border-primary/40 bg-primary-soft text-primary-dark"
+              }`}
+            >
+              {notice.text}
+            </div>
+          )}
+          <Link href="/admin/usage" className="ui-button">
+            <MaterialSymbolsHistoryRounded className="text-lg" />
+            用量监控
+          </Link>
+        </div>
       </header>
 
       <div className="mb-6 flex flex-wrap gap-2 border-b border-line pb-3">
