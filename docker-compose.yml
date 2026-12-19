@@ -1,0 +1,62 @@
+services:
+  nexttv:
+    image: ${IMAGE_NAME:-nexttv:lowmem}
+    build:
+      context: .
+      args:
+        # Next.js standalone 会在构建时把 cacheMaxMemorySize 写入 server.js，
+        # 修改该值后需重新构建镜像（docker compose up -d --build）。
+        NEXT_CACHE_MAX_MEMORY_SIZE: ${NEXT_CACHE_MAX_MEMORY_SIZE:-8388608}
+    container_name: ${CONTAINER_NAME:-nexttv}
+    restart: unless-stopped
+    init: true
+    ports:
+      - "${HOST_BIND:-127.0.0.1}:${HOST_PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: "0.0.0.0"
+      DATA_DIR: /app/data
+      NEXT_TELEMETRY_DISABLED: "1"
+      MALLOC_ARENA_MAX: "2"
+      BUN_SMOL: ${BUN_SMOL:-1}
+      # 必填：缺少 SESSION_SECRET 时 compose 配置校验直接失败，entrypoint 也会二次守卫。
+      SESSION_SECRET: ${SESSION_SECRET:?SESSION_SECRET is required; copy .env.example to .env and set a strong random value}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      SITE_NAME: "${SITE_NAME:-NextTV - 影视无限}"
+      SITE_TITLE: "${SITE_TITLE:-}"
+      SITE_SUBTITLE: "${SITE_SUBTITLE:-让观影回归简单}"
+      SITE_ANNOUNCEMENT: "${SITE_ANNOUNCEMENT:-}"
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_SECURE: ${SMTP_SECURE:-true}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+    volumes:
+      - nexttv_data:/app/data
+    # 默认内存 384 MiB；memswap_limit 是「内存 + swap」总量，默认额外 512 MiB swap。
+    mem_limit: ${MEMORY_LIMIT:-384m}
+    memswap_limit: ${MEMSWAP_LIMIT:-896m}
+    pids_limit: ${PIDS_LIMIT:-128}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    # 1Panel OpenResty 以 bridge 模式部署时，如需要接入同一内网，取消下面两段注释
+    # （默认不挂载，由宿主机回环端口反代即可）：
+    # networks:
+    #   - 1panel-network
+
+volumes:
+  nexttv_data:
+    name: ${DATA_VOLUME_NAME:-nexttv_data}
+
+# 1Panel OpenResty bridge 模式可接入现有网络（仅注释说明，不默认启用）：
+# networks:
+#   1panel-network:
+#     external: true

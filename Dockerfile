@@ -1,12 +1,11 @@
 # -----------------------------------------------------------------------------
-# This Dockerfile.bun is specifically configured for projects using Bun
-# For npm/pnpm or yarn, refer to the Dockerfile instead
+# Bun + Next.js standalone production image (low-memory)
 # -----------------------------------------------------------------------------
 
-# Use Bun's official image
 FROM oven/bun:1 AS base
 
 WORKDIR /app
+ENV NEXT_TELEMETRY_DISABLED=1
 
 # Install dependencies with bun
 FROM base AS deps
@@ -20,26 +19,21 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
 ARG EXTERNAL_CONSTANTS_URL=""
+ARG NEXT_CACHE_MAX_MEMORY_SIZE=8388608
 RUN if [ -n "$EXTERNAL_CONSTANTS_URL" ]; then bun -e 'const url = process.env.EXTERNAL_CONSTANTS_URL; const res = await fetch(url, { redirect: "follow" }); if (!res.ok) throw new Error(`Failed to download constants.js: ${res.status} ${res.statusText}`); const text = await res.text(); if (!text.includes("DEFAULT_VIDEO_SOURCES")) throw new Error("Downloaded constants.js does not look like the expected module"); await Bun.write("/app/lib/constants.js", text);'; fi
-
-# Next.js collects completely anonymous telemetry data about general usage.
-# Learn more here: https://nextjs.org/telemetry
-# Uncomment the following line in case you want to disable telemetry during the build.
-# ENV NEXT_TELEMETRY_DISABLED=1
 
 RUN bun run build
 
 # Production image, copy all the files and run next
-FROM base AS runner
+FROM oven/bun:1-slim AS runner
 WORKDIR /app
-
-# Uncomment the following line in case you want to disable telemetry during runtime.
-# ENV NEXT_TELEMETRY_DISABLED=1
 
 ENV NODE_ENV=production \
     PORT=3000 \
     HOSTNAME="0.0.0.0" \
-    DATA_DIR="/app/data"
+    DATA_DIR="/app/data" \
+    NEXT_TELEMETRY_DISABLED=1 \
+    MALLOC_ARENA_MAX=2
 
 RUN groupadd --system --gid 1001 nodejs && \
     useradd --system --uid 1001 --no-log-init -g nodejs nextjs && \
@@ -51,7 +45,7 @@ COPY --from=builder --chown=nextjs:nodejs /app/public ./public
 # https://nextjs.org/docs/advanced-features/output-file-tracing
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
-COPY docker-entrypoint.sh /app/docker-entrypoint.sh
+COPY --chown=nextjs:nodejs docker-entrypoint.sh /app/docker-entrypoint.sh
 RUN chmod +x /app/docker-entrypoint.sh
 
 EXPOSE 3000

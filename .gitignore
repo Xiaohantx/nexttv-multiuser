@@ -25,6 +25,9 @@ dist-ssr
 *.sw?
 .next
 .next/*
+.env
+.env.*
+!.env.example
 .env.local
 .agent/
 

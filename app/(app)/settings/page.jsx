@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { AnimatedDialog } from "@/components/AnimatedDialog";
 import { Select } from "@/components/Select";
@@ -20,6 +20,10 @@ import {
   MaterialSymbolsCloseRounded,
   MaterialSymbolsPerson2OutlineRounded,
 } from "@/components/icons";
+
+const subscribeNoop = () => () => {};
+const getBrowserOrigin = () => window.location.origin;
+const getServerOrigin = () => "";
 
 const fieldClassName =
   "min-h-11 w-full rounded-lg border border-line bg-background-light px-3 py-2 text-base text-ink placeholder:text-muted focus:bg-surface-light focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2 focus-visible:ring-offset-surface-light";
@@ -213,7 +217,11 @@ export default function Settings() {
   const [introInput, setIntroInput] = useState(skipConfig?.intro_time ?? 0);
   const [outroInput, setOutroInput] = useState(skipConfig?.outro_time ?? 0);
   const [prefSavedTip, setPrefSavedTip] = useState("");
-  const [serverOrigin, setServerOrigin] = useState("");
+  const serverOrigin = useSyncExternalStore(
+    subscribeNoop,
+    getBrowserOrigin,
+    getServerOrigin,
+  );
   const [copiedUrl, setCopiedUrl] = useState(false);
 
   // 邮箱绑定状态
@@ -223,12 +231,6 @@ export default function Settings() {
   const [bindCooldown, setBindCooldown] = useState(0);
   const [bindLoading, setBindLoading] = useState(false);
   const [bindMsg, setBindMsg] = useState({ type: "", text: "" });
-
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      setServerOrigin(window.location.origin);
-    }
-  }, []);
 
   useEffect(() => {
     if (bindCooldown <= 0) return;
@@ -369,7 +371,7 @@ export default function Settings() {
       // ignore
     }
     useAuthStore.getState().clearAuth();
-    window.location.href = "/login";
+    window.location.replace("/login");
   };
 
   const handleSaveSkip = (e) => {

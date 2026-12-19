@@ -154,6 +154,7 @@ export default function AdminPage() {
 
   useEffect(() => {
     if (!hydrated || !isAdminRole(user?.role)) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadAdminData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, user?.role]);

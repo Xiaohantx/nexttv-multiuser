@@ -4,6 +4,17 @@ import { fileURLToPath } from "url";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+export const DEFAULT_CACHE_MAX_MEMORY_SIZE = 8 * 1024 * 1024;
+
+export function resolveCacheMaxMemorySize(raw = process.env.NEXT_CACHE_MAX_MEMORY_SIZE) {
+  if (typeof raw !== "string") return DEFAULT_CACHE_MAX_MEMORY_SIZE;
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) return DEFAULT_CACHE_MAX_MEMORY_SIZE;
+  const parsed = Number(trimmed);
+  if (!Number.isSafeInteger(parsed)) return DEFAULT_CACHE_MAX_MEMORY_SIZE;
+  return parsed;
+}
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: false,
@@ -11,6 +22,8 @@ const nextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   output: "standalone",
+  poweredByHeader: false,
+  cacheMaxMemorySize: resolveCacheMaxMemorySize(),
   serverExternalPackages: ["bun:sqlite", "nodemailer"],
   experimental: {
     agentUpgrade: "security",
@@ -20,6 +33,7 @@ const nextConfig = {
     root: __dirname, // 使用绝对路径指向项目根目录
   },
   images: {
+    unoptimized: true,
     remotePatterns: [
       {
         protocol: "https",

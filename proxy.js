@@ -16,6 +16,57 @@ const publicApiRoutes = new Set([
 ]);
 const publicAssets = ["/logo.png", "/favicon.ico", "/sitemap.xml", "/robots.txt"];
 
+function firstForwardedValue(value) {
+  if (typeof value !== "string") return "";
+  return value.split(",")[0].trim();
+}
+
+function normalizeForwardedProto(value) {
+  const proto = firstForwardedValue(value).toLowerCase();
+  return proto === "http" || proto === "https" ? proto : null;
+}
+
+const FORWARDED_HOST_PATTERN =
+  /^(?:(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*|\[[0-9a-f:.]+\])(?::\d{1,5})?$/;
+
+function normalizeForwardedHost(value) {
+  const host = firstForwardedValue(value).toLowerCase();
+  if (!host || host.length > 255) return null;
+  if (!FORWARDED_HOST_PATTERN.test(host)) return null;
+  try {
+    const parsed = new URL(`http://${host}`);
+    if (!parsed.hostname || parsed.username || parsed.password) return null;
+    if (parsed.host !== host.replace(/:80$/, "")) return null;
+    return parsed.host;
+  } catch {
+    return null;
+  }
+}
+
+export function buildPublicRedirectUrl(request, pathname, searchParams = {}) {
+  const forwardedProto = normalizeForwardedProto(
+    request.headers.get("x-forwarded-proto"),
+  );
+  const forwardedHost = normalizeForwardedHost(
+    request.headers.get("x-forwarded-host"),
+  );
+
+  const url =
+    forwardedProto && forwardedHost
+      ? new URL(`${forwardedProto}://${forwardedHost}`)
+      : new URL(request.url);
+
+  url.pathname = pathname;
+  url.search = "";
+  url.hash = "";
+  for (const [key, value] of Object.entries(searchParams)) {
+    if (value !== undefined && value !== null) {
+      url.searchParams.set(key, String(value));
+    }
+  }
+  return url;
+}
+
 async function resolveRequestSession(request) {
   const sessionCookie = request.cookies.get("session")?.value;
   if (sessionCookie) {
@@ -80,19 +131,21 @@ export async function proxy(request) {
   }
 
   if (isPublicPage && hasUserSession) {
-    return NextResponse.redirect(new URL("/", request.url));
+    return NextResponse.redirect(buildPublicRedirectUrl(request, "/"));
   }
 
   if (!isPublicPage) {
     if (!hasAnyAuthCookie) {
-      const url = new URL("/login", request.url);
-      url.searchParams.set("error", "unauthenticated");
-      return NextResponse.redirect(url);
+      return NextResponse.redirect(
+        buildPublicRedirectUrl(request, "/login", {
+          error: "unauthenticated",
+        }),
+      );
     }
 
     if (!hasUserSession) {
       const response = NextResponse.redirect(
-        new URL("/login?error=expired", request.url),
+        buildPublicRedirectUrl(request, "/login", { error: "expired" }),
       );
       response.cookies.delete("session");
       response.cookies.delete("auth");
@@ -103,7 +156,7 @@ export async function proxy(request) {
       (pathname === "/admin" || pathname.startsWith("/admin/")) &&
       !isAdminRole(session.role)
     ) {
-      return NextResponse.redirect(new URL("/", request.url));
+      return NextResponse.redirect(buildPublicRedirectUrl(request, "/"));
     }
   }
 

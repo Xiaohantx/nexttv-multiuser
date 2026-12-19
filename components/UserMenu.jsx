@@ -63,7 +63,7 @@ export function UserMenu({ onNavigate }) {
       // ignore
     }
     useAuthStore.getState().clearAuth();
-    window.location.href = "/login";
+    window.location.replace("/login");
   };
 
   return (
